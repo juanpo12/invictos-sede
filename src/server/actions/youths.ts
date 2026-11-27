@@ -1,0 +1,97 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireMembership } from "../auth";
+import { db, schema } from "../db";
+import { uploadYouthPhoto } from "../photos";
+import type { FormState } from "./auth";
+
+const optional = z
+  .string()
+  .trim()
+  .transform((v) => v || null)
+  .nullable()
+  .optional();
+
+const youthSchema = z.object({
+  firstName: z.string().trim().min(1, "Falta el nombre."),
+  lastName: z.string().trim().min(1, "Falta el apellido."),
+  phone: optional,
+  hasWhatsapp: z.string().optional().transform((v) => v === "on"),
+  address: optional,
+  guardianContact: optional,
+  birthDate: z.union([z.iso.date(), z.literal("")]).optional().transform((v) => v || null),
+  invitedByName: optional,
+  firstNote: optional,
+});
+
+export async function createYouth(siteId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, site } = await requireMembership(siteId);
+  const parsed = youthSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  const { firstNote, ...data } = parsed.data;
+
+  const [youth] = await db
+    .insert(schema.youths)
+    .values({ ...data, siteId: site.id, createdBy: user.id })
+    .returning({ id: schema.youths.id });
+
+  const photo = pickPhoto(formData);
+  if (photo) {
+    try {
+      const path = await uploadYouthPhoto(site.id, youth!.id, photo);
+      await db.update(schema.youths).set({ photoPath: path }).where(eq(schema.youths.id, youth!.id));
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  }
+  if (firstNote) {
+    await db.insert(schema.notes).values({ siteId: site.id, youthId: youth!.id, authorId: user.id, body: firstNote });
+  }
+  // Welcome follow-up for the person who added them.
+  await db.insert(schema.alerts).values({
+    siteId: site.id,
+    youthId: youth!.id,
+    type: "welcome",
+    title: `Llamar a ${data.firstName} después de su segundo encuentro`,
+    assigneeId: user.id,
+  });
+
+  revalidatePath(`/s/${site.id}`, "layout");
+  redirect(`/s/${site.id}/jovenes/${youth!.id}`);
+}
+
+export async function updateYouth(siteId: string, youthId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { site } = await requireMembership(siteId);
+  const parsed = youthSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  const { firstNote, ...data } = parsed.data;
+  void firstNote;
+
+  const updated = await db
+    .update(schema.youths)
+    .set(data)
+    .where(and(eq(schema.youths.id, youthId), eq(schema.youths.siteId, site.id)))
+    .returning({ id: schema.youths.id });
+  if (!updated.length) return { error: "No encontramos a este joven." };
+
+  const photo = pickPhoto(formData);
+  if (photo) {
+    try {
+      const path = await uploadYouthPhoto(site.id, youthId, photo);
+      await db.update(schema.youths).set({ photoPath: path }).where(eq(schema.youths.id, youthId));
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  }
+  revalidatePath(`/s/${site.id}`, "layout");
+  redirect(`/s/${site.id}/jovenes/${youthId}`);
+}
+
+/** The form has two file inputs (camera and gallery); use whichever has a file. */
+function pickPhoto(formData: FormData) {
+  return formData.getAll("photo").find((f): f is File => f instanceof File && f.size > 0) ?? null;
+}

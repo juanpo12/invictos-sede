@@ -1,0 +1,156 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useState } from "react";
+import type { FormState } from "@/server/actions/auth";
+import { CameraIcon, XIcon } from "./icons";
+import { buttonStyles, cn, Field, inputStyles } from "./ui";
+
+type Defaults = {
+  firstName?: string;
+  lastName?: string;
+  phone?: string | null;
+  hasWhatsapp?: boolean;
+  address?: string | null;
+  guardianContact?: string | null;
+  birthDate?: string | null;
+  invitedByName?: string | null;
+  photoUrl?: string | null;
+};
+
+const TITLES = ["Foto y nombre", "Cómo contactarlo", "Unos detalles más"];
+
+export function YouthForm({
+  action,
+  cancelHref,
+  defaults = {},
+  mode,
+}: {
+  action: (state: FormState, formData: FormData) => Promise<FormState>;
+  cancelHref: string;
+  defaults?: Defaults;
+  mode: "create" | "edit";
+}) {
+  const [state, formAction, pending] = useActionState(action, undefined);
+  const [step, setStep] = useState(0);
+  const [preview, setPreview] = useState<string | null>(defaults.photoUrl ?? null);
+
+  function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) setPreview(URL.createObjectURL(file));
+  }
+
+  function next(e: React.MouseEvent<HTMLButtonElement>) {
+    const form = e.currentTarget.form!;
+    const section = form.querySelector<HTMLElement>(`[data-step="${step}"]`);
+    const invalid = section?.querySelector<HTMLInputElement>(":invalid");
+    if (invalid) {
+      invalid.reportValidity();
+      return;
+    }
+    setStep((s) => s + 1);
+  }
+
+  return (
+    <form action={formAction} className="mx-auto flex min-h-[calc(100dvh-7rem)] max-w-lg flex-col px-5 pt-12 lg:min-h-0 lg:pt-10">
+      <div className="flex items-center justify-between">
+        <Link href={cancelHref} aria-label="Cerrar" className="-ml-2.5 flex h-11 w-11 items-center justify-center">
+          <XIcon size={22} />
+        </Link>
+        <span className="text-sm text-muted">Paso {step + 1} de 3</span>
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-1.5">
+        {TITLES.map((t, i) => (
+          <span key={t} className={cn("h-1 rounded-full transition-colors", i <= step ? "bg-ink" : "bg-line")} />
+        ))}
+      </div>
+      <h1 className="mt-6 text-[28px] font-semibold tracking-tight">
+        {mode === "edit" && step === 0 ? "Editar datos" : TITLES[step]}
+      </h1>
+
+      <section data-step="0" className={cn("flex flex-col gap-5 pt-6", step !== 0 && "hidden")}>
+        <div className="flex flex-col items-center gap-4">
+          <div className="flex h-[132px] w-[132px] items-center justify-center overflow-hidden rounded-[44px] border-[1.5px] border-dashed border-[#C8C8C8] bg-surface">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {preview ? <img src={preview} alt="" className="h-full w-full object-cover" /> : <CameraIcon size={36} className="text-icon" />}
+          </div>
+          <div className="flex gap-2.5">
+            <label className="flex h-11 cursor-pointer items-center rounded-xl bg-ink px-4 text-[15px] font-medium text-inverse">
+              Sacar foto
+              <input type="file" name="photo" accept="image/*" capture="environment" onChange={onPhoto} className="sr-only" />
+            </label>
+            <label className="flex h-11 cursor-pointer items-center rounded-xl border border-line px-4 text-[15px] font-medium">
+              Elegir de galería
+              <input type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/heic" onChange={onPhoto} className="sr-only" />
+            </label>
+          </div>
+        </div>
+        <Field label="Nombre">
+          <input name="firstName" required defaultValue={defaults.firstName} placeholder="Ej.: Martina" className={inputStyles} />
+        </Field>
+        <Field label="Apellido">
+          <input name="lastName" required defaultValue={defaults.lastName} placeholder="Ej.: Herrera" className={inputStyles} />
+        </Field>
+      </section>
+
+      <section data-step="1" className={cn("flex flex-col gap-5 pt-6", step !== 1 && "hidden")}>
+        <p className="text-[15px] leading-relaxed text-muted">Para poder llamarlo o escribirle si falta.</p>
+        <Field label="Teléfono">
+          <input name="phone" type="tel" inputMode="tel" defaultValue={defaults.phone ?? ""} placeholder="11 2345-6789" className={inputStyles} />
+        </Field>
+        <label className="flex min-h-12 items-center justify-between text-[15px]">
+          Tiene WhatsApp en este número
+          <input type="checkbox" name="hasWhatsapp" defaultChecked={defaults.hasWhatsapp ?? true} className="h-[22px] w-[22px] accent-[#0A0A0A]" />
+        </label>
+        <Field label="Dirección">
+          <input name="address" defaultValue={defaults.address ?? ""} placeholder="Calle, número y barrio" className={inputStyles} />
+        </Field>
+        <Field label="Contacto de un adulto (opcional)">
+          <input name="guardianContact" defaultValue={defaults.guardianContact ?? ""} placeholder="Nombre y teléfono" className={inputStyles} />
+        </Field>
+      </section>
+
+      <section data-step="2" className={cn("flex flex-col gap-5 pt-6", step !== 2 && "hidden")}>
+        <Field label="Fecha de nacimiento">
+          <input name="birthDate" type="date" defaultValue={defaults.birthDate ?? ""} className={inputStyles} />
+        </Field>
+        <Field label="¿Quién lo invitó? (opcional)">
+          <input name="invitedByName" defaultValue={defaults.invitedByName ?? ""} placeholder="Ej.: Mateo Giménez" className={inputStyles} />
+        </Field>
+        {mode === "create" && (
+          <Field label="Primera nota (opcional)">
+            <textarea
+              name="firstNote"
+              rows={3}
+              placeholder="Algo que el equipo deba saber"
+              className="resize-none rounded-2xl border border-line bg-bg px-4 py-3.5 text-base outline-none focus:border-ink"
+            />
+          </Field>
+        )}
+      </section>
+
+      {state?.error && (
+        <p role="alert" className="mt-5 rounded-xl bg-warn-bg px-4 py-3 text-sm text-warn-ink">
+          {state.error}
+        </p>
+      )}
+
+      <div className="sticky bottom-[84px] mt-auto flex gap-2.5 bg-bg pt-6 pb-4 lg:bottom-0">
+        {step > 0 && (
+          <button type="button" onClick={() => setStep((s) => s - 1)} className={cn(buttonStyles.secondary, "px-5")}>
+            Atrás
+          </button>
+        )}
+        {step < 2 ? (
+          <button type="button" onClick={next} className={cn(buttonStyles.primary, "flex-1")}>
+            Siguiente
+          </button>
+        ) : (
+          <button type="submit" disabled={pending} className={cn(buttonStyles.primary, "flex-1")}>
+            {pending ? "Guardando…" : mode === "create" ? "Guardar joven" : "Guardar cambios"}
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
