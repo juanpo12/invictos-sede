@@ -65,3 +65,20 @@ export function formatDateTime(date: Date) {
 export function formatMonthYear(date: Date) {
   return new Intl.DateTimeFormat("es-AR", { timeZone: TIME_ZONE, month: "long", year: "numeric" }).format(date);
 }
+
+export const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"] as const;
+
+/** Weekday (0 = Sunday) of a YYYY-MM-DD date. */
+export function weekdayOf(iso: string) {
+  return new Date(`${iso}T12:00:00Z`).getUTCDay();
+}
+
+/** "Sábados a las 19:30", "Miércoles y sábados a las 20:00" */
+export function describeSchedule(days: number[], time: string | null) {
+  if (days.length === 0) return null;
+  const names = [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => WEEKDAYS[d]!.toLowerCase());
+  const plural = names.map((n) => (n.endsWith("s") ? n : `${n}s`));
+  const list = plural.length > 1 ? `${plural.slice(0, -1).join(", ")} y ${plural.at(-1)}` : plural[0]!;
+  const label = list[0]!.toUpperCase() + list.slice(1);
+  return time ? `${label} a las ${time}` : label;
+}

@@ -13,6 +13,7 @@ const FILTERS: { id: YouthFilter; label: string }[] = [
   { id: "activos", label: "Activos" },
   { id: "ausentes", label: "Ausentes recientes" },
   { id: "alertas", label: "Con alertas" },
+  { id: "mios", label: "Los que acompaño" },
 ];
 
 export default async function YouthsPage({
@@ -23,11 +24,11 @@ export default async function YouthsPage({
   searchParams: Promise<{ filtro?: string; q?: string }>;
 }) {
   const [{ siteId }, sp] = await Promise.all([params, searchParams]);
-  const { site } = await requireMembership(siteId);
+  const { site, user } = await requireMembership(siteId);
   const filter = (FILTERS.find((f) => f.id === sp.filtro)?.id ?? "todos") as YouthFilter;
   const q = (sp.q ?? "").slice(0, 80);
 
-  const [rows, all] = await Promise.all([listYouths(site.id, filter, q), filter === "todos" && !q ? null : listYouths(site.id)]);
+  const [rows, all] = await Promise.all([listYouths(site.id, filter, q, user.id), filter === "todos" && !q ? null : listYouths(site.id)]);
   const total = (all ?? rows).length;
   const photos = await signPhotos(rows.map((r) => r.photoPath));
   const base = `/s/${site.id}`;
@@ -87,7 +88,16 @@ export default async function YouthsPage({
             action={<Link href={`${base}/jovenes/nuevo`} className={buttonStyles.primary}>Agregar joven</Link>}
           />
         ) : (
-          <EmptyState title="Nadie por acá" body={q ? `No encontramos a “${q}”.` : "No hay jóvenes con este filtro. ¡Buena señal!"} />
+          <EmptyState
+            title="Nadie por acá"
+            body={
+              q
+                ? `No encontramos a “${q}”.`
+                : filter === "mios"
+                  ? "Todavía no te asignaron a nadie para acompañar."
+                  : "No hay jóvenes con este filtro. ¡Buena señal!"
+            }
+          />
         )
       ) : (
         <ul className="grid gap-2 pt-1 lg:grid-cols-2">

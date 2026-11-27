@@ -23,6 +23,7 @@ export default async function NotificationsPage({ params }: { params: Promise<{ 
           absences: prefs.absences,
           assignedAlerts: prefs.assignedAlerts,
           invitations: prefs.invitations,
+          meetingReminder: prefs.meetingReminder,
           mutedSiteIds: prefs.mutedSiteIds,
         }}
         sites={sites.map((s) => ({ id: s.id, name: s.name }))}

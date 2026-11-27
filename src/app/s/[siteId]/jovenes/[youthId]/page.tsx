@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMembership, hasRole } from "@/server/auth";
 import { signPhotos } from "@/server/photos";
-import { countNotes, getAttendanceHistory, getYouth, listAlerts, listNotes } from "@/server/queries";
+import { countNotes, getAttendanceHistory, getYouth, listAlerts, listMembers, listNotes } from "@/server/queries";
 import { ageOn, formatDateTime, formatMonthYear, formatShortDate, todayISO } from "@/lib/dates";
 import { telHref, whatsappNumber } from "@/lib/phone";
 import { AlertCard } from "@/components/alert-card";
 import { ChatIcon, ChevronLeft, ChevronRight, LockIcon, PhoneIcon, PinIcon } from "@/components/icons";
 import { Avatar, Chip, SectionTitle, SubtleLink, cn } from "@/components/ui";
+import { MentorSelect } from "./mentor-select";
 
 export default async function YouthPage({ params }: { params: Promise<{ siteId: string; youthId: string }> }) {
   const { siteId, youthId } = await params;
@@ -16,12 +17,14 @@ export default async function YouthPage({ params }: { params: Promise<{ siteId: 
   if (!row) notFound();
   const { youth, mentorName } = row;
 
-  const [history, alerts, notes, counts, photos] = await Promise.all([
+  const canAssign = hasRole(role, "leader");
+  const [history, alerts, notes, counts, photos, members] = await Promise.all([
     getAttendanceHistory(site.id, youth.id),
     listAlerts(site.id, user.id, "all").then((a) => a.filter((x) => x.youthId === youth.id)),
     listNotes(site.id, youth.id, user.id, "team"),
     countNotes(site.id, youth.id, user.id),
     signPhotos([youth.photoPath]),
+    canAssign ? listMembers(site.id) : Promise.resolve([]),
   ]);
 
   const today = todayISO();
@@ -79,7 +82,21 @@ export default async function YouthPage({ params }: { params: Promise<{ siteId: 
             {canSeeContact && youth.guardianContact && <InfoRow label="Adulto" value={youth.guardianContact} />}
             <InfoRow label="Nacimiento" value={youth.birthDate ? new Date(`${youth.birthDate}T12:00:00Z`).toLocaleDateString("es-AR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : null} />
             {youth.invitedByName && <InfoRow label="Lo invitó" value={youth.invitedByName} />}
-            {mentorName && <InfoRow label="Acompaña" value={mentorName} />}
+            {canAssign ? (
+              <div className="flex items-center justify-between gap-4 border-b border-line px-4 py-2.5 last:border-0 lg:px-0">
+                <dt className="text-muted">Acompaña</dt>
+                <dd>
+                  <MentorSelect
+                    siteId={site.id}
+                    youthId={youth.id}
+                    current={youth.mentorId}
+                    members={members.map((m) => ({ id: m.userId, name: m.userId === user.id ? `${m.fullName} (vos)` : m.fullName }))}
+                  />
+                </dd>
+              </div>
+            ) : (
+              <InfoRow label="Acompaña" value={mentorName ?? "Sin asignar"} />
+            )}
           </dl>
           <p className="-mt-2 flex items-center gap-1.5 text-xs text-muted">
             <LockIcon size={14} className="text-icon" />

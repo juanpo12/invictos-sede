@@ -1,12 +1,13 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMembership } from "../auth";
 import { db, schema } from "../db";
 import { uploadYouthPhoto } from "../photos";
+import { sendPushToUsers } from "../push";
 import type { FormState } from "./auth";
 
 const optional = z
@@ -94,4 +95,60 @@ export async function updateYouth(siteId: string, youthId: string, _: FormState,
 /** The form has two file inputs (camera and gallery); use whichever has a file. */
 function pickPhoto(formData: FormData) {
   return formData.getAll("photo").find((f): f is File => f instanceof File && f.size > 0) ?? null;
+}
+
+/**
+ * Leaders and admins choose which server accompanies a youth.
+ * Open alerts that were unassigned or assigned to the previous mentor move to the new one.
+ */
+export async function setMentor(siteId: string, youthId: string, mentorId: string | null) {
+  const { user, site } = await requireMembership(siteId, "leader");
+  const [youth] = await db
+    .select()
+    .from(schema.youths)
+    .where(and(eq(schema.youths.id, youthId), eq(schema.youths.siteId, site.id)));
+  if (!youth) throw new Error("Joven no encontrado");
+
+  if (mentorId) {
+    const [member] = await db
+      .select({ id: schema.memberships.id })
+      .from(schema.memberships)
+      .where(and(eq(schema.memberships.siteId, site.id), eq(schema.memberships.userId, mentorId)));
+    if (!member) throw new Error("Esa persona no sirve en esta sede");
+  }
+  if (youth.mentorId === mentorId) return;
+
+  await db.transaction(async (tx) => {
+    await tx.update(schema.youths).set({ mentorId }).where(eq(schema.youths.id, youth.id));
+    if (mentorId) {
+      await tx
+        .update(schema.alerts)
+        .set({ assigneeId: mentorId })
+        .where(
+          and(
+            eq(schema.alerts.youthId, youth.id),
+            eq(schema.alerts.status, "open"),
+            youth.mentorId
+              ? or(isNull(schema.alerts.assigneeId), eq(schema.alerts.assigneeId, youth.mentorId))
+              : isNull(schema.alerts.assigneeId),
+          ),
+        );
+    }
+  });
+
+  if (mentorId && mentorId !== user.id) {
+    const [prefs] = await db
+      .select()
+      .from(schema.notificationPreferences)
+      .where(eq(schema.notificationPreferences.userId, mentorId));
+    if ((prefs?.assignedAlerts ?? true) && !(prefs?.mutedSiteIds ?? []).includes(site.id)) {
+      await sendPushToUsers([mentorId], {
+        title: `Te toca acompañar a ${youth.firstName}`,
+        body: `${user.fullName} te asignó a ${youth.firstName} ${youth.lastName} en ${site.name}.`,
+        url: `/s/${site.id}/jovenes/${youth.id}`,
+        tag: `mentor-${youth.id}`,
+      });
+    }
+  }
+  revalidatePath(`/s/${site.id}`, "layout");
 }

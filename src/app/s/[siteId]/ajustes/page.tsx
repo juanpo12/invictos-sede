@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { signOut } from "@/server/actions/auth";
 import { requireMembership, hasRole } from "@/server/auth";
-import { listMySites } from "@/server/queries";
+import { getSiteSchedule, listMySites } from "@/server/queries";
+import { describeSchedule } from "@/lib/dates";
 import { ChevronRight } from "@/components/icons";
 import { Avatar } from "@/components/ui";
 import { ThemeToggle } from "./theme-toggle";
@@ -13,7 +14,7 @@ const ROLE_LABEL = { admin: "Administrador", leader: "Líder", server: "Servidor
 export default async function SettingsPage({ params }: { params: Promise<{ siteId: string }> }) {
   const { siteId } = await params;
   const { user, site, role } = await requireMembership(siteId);
-  const sites = await listMySites(user.id);
+  const [sites, schedule] = await Promise.all([listMySites(user.id), getSiteSchedule(site.id)]);
   const base = `/s/${site.id}`;
 
   return (
@@ -38,11 +39,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ siteI
         </div>
       </Group>
 
-      {hasRole(role, "admin") && (
-        <Group title="Administración">
-          <Row href={`${base}/servidores`} label="Servidores y cuentas" />
-        </Group>
-      )}
+      <Group title={hasRole(role, "admin") ? "Administración" : "Sede"}>
+        <Row
+          href={`${base}/ajustes/encuentros`}
+          label="Días y horario de encuentros"
+          value={describeSchedule(schedule.meetingDays, schedule.meetingTime) ?? (hasRole(role, "admin") ? "Cargar" : "Sin cargar")}
+        />
+        {hasRole(role, "admin") && <Row href={`${base}/servidores`} label="Servidores y cuentas" />}
+      </Group>
 
       <Group>
         <Row href={`${base}/ajustes/notificaciones`} label="Notificaciones" />

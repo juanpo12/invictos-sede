@@ -69,9 +69,9 @@ function lastPresentSubquery(siteId: string) {
     .as("lp");
 }
 
-export type YouthFilter = "todos" | "activos" | "ausentes" | "alertas";
+export type YouthFilter = "todos" | "activos" | "ausentes" | "alertas" | "mios";
 
-export async function listYouths(siteId: string, filter: YouthFilter = "todos", q = "") {
+export async function listYouths(siteId: string, filter: YouthFilter = "todos", q = "", userId?: string) {
   const lp = lastPresentSubquery(siteId);
   const openAlert = db
     .selectDistinct({ youthId: alerts.youthId })
@@ -87,6 +87,7 @@ export async function listYouths(siteId: string, filter: YouthFilter = "todos", 
       lastName: youths.lastName,
       photoPath: youths.photoPath,
       birthDate: youths.birthDate,
+      mentorId: youths.mentorId,
       createdAt: youths.createdAt,
       lastPresent: lp.lastPresent,
       hasAlert: sql<boolean>`${openAlert.youthId} is not null`,
@@ -119,6 +120,7 @@ export async function listYouths(siteId: string, filter: YouthFilter = "todos", 
     if (filter === "activos") return !r.recentlyAbsent;
     if (filter === "ausentes") return r.recentlyAbsent;
     if (filter === "alertas") return r.hasAlert;
+    if (filter === "mios") return !!userId && r.mentorId === userId;
     return true;
   });
 }
@@ -321,6 +323,16 @@ export async function getNotificationPreferences(userId: string) {
     .from(schema.notificationPreferences)
     .where(eq(schema.notificationPreferences.userId, userId));
   return (
-    row ?? { userId, birthdays: true, birthdayLeadDays: 3, absences: true, assignedAlerts: true, invitations: true, mutedSiteIds: [] as string[] }
+    row ?? { userId, birthdays: true, birthdayLeadDays: 3, absences: true, assignedAlerts: true, invitations: true, meetingReminder: true, mutedSiteIds: [] as string[] }
   );
+}
+
+/* ---------- Site settings ---------- */
+
+export async function getSiteSchedule(siteId: string) {
+  const [row] = await db
+    .select({ meetingDays: sites.meetingDays, meetingTime: sites.meetingTime })
+    .from(sites)
+    .where(eq(sites.id, siteId));
+  return row ?? { meetingDays: [] as number[], meetingTime: null };
 }

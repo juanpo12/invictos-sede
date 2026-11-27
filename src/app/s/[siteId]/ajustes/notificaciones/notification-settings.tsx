@@ -12,14 +12,16 @@ type Prefs = {
   absences: boolean;
   assignedAlerts: boolean;
   invitations: boolean;
+  meetingReminder: boolean;
   mutedSiteIds: string[];
 };
 
-const TYPES: { key: "birthdays" | "absences" | "assignedAlerts" | "invitations"; label: string; hint: string }[] = [
+const TYPES: { key: "birthdays" | "absences" | "assignedAlerts" | "invitations" | "meetingReminder"; label: string; hint: string }[] = [
   { key: "birthdays", label: "Cumpleaños", hint: "El día y con anticipación, para saludar a tiempo." },
   { key: "absences", label: "Ausencias", hint: "Cuando alguien falta 3 encuentros seguidos." },
-  { key: "assignedAlerts", label: "Alertas asignadas a mí", hint: "Seguimientos que te asigna un líder." },
+  { key: "assignedAlerts", label: "Alertas asignadas a mí", hint: "Seguimientos y chicos que te toca acompañar." },
   { key: "invitations", label: "Invitaciones a sedes", hint: "Cuando te suman a otra sede." },
+  { key: "meetingReminder", label: "Recordatorio de encuentro", hint: "A la mañana, los días que hay encuentro." },
 ];
 
 const LEADS: { value: Prefs["birthdayLeadDays"]; label: string }[] = [

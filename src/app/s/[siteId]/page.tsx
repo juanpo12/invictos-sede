@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { requireMembership, hasRole } from "@/server/auth";
 import { signPhotos } from "@/server/photos";
-import { getDashboard } from "@/server/queries";
-import { formatLongDate, nextAge } from "@/lib/dates";
+import { getDashboard, getSiteSchedule } from "@/server/queries";
+import { addDaysISO, formatLongDate, nextAge, weekdayOf, WEEKDAYS } from "@/lib/dates";
 import { AlertCard } from "@/components/alert-card";
 import { AttendanceIcon, BellIcon, CheckIcon, ChevronDown, SearchIcon, ServerIcon, UserPlusIcon } from "@/components/icons";
 import { Avatar, buttonStyles, SectionTitle, SubtleLink } from "@/components/ui";
@@ -10,10 +10,11 @@ import { Avatar, buttonStyles, SectionTitle, SubtleLink } from "@/components/ui"
 export default async function HomePage({ params }: { params: Promise<{ siteId: string }> }) {
   const { siteId } = await params;
   const { user, site, role } = await requireMembership(siteId);
-  const data = await getDashboard(site.id, user.id);
+  const [data, schedule] = await Promise.all([getDashboard(site.id, user.id), getSiteSchedule(site.id)]);
   const photos = await signPhotos([...data.todo.map((a) => a.youthPhoto), ...data.birthdays.map((b) => b.photoPath)]);
   const base = `/s/${site.id}`;
   const marked = data.present + data.absent;
+  const meetingLabel = describeToday(data.today, schedule.meetingDays, schedule.meetingTime);
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-5 px-5 pt-14 lg:px-10 lg:pt-8">
@@ -47,7 +48,9 @@ export default async function HomePage({ params }: { params: Promise<{ siteId: s
           <section className="flex flex-col gap-3.5 rounded-[20px] border border-line p-[18px]">
             <div className="flex items-center justify-between">
               <p className="text-[15px] font-semibold">Hoy</p>
-              <p className="text-[13px] text-muted">{data.attendanceTaken ? `${marked} marcados` : "Sin asistencia todavía"}</p>
+              <p className="text-[13px] text-muted">
+                {data.attendanceTaken ? `${marked} marcados` : (meetingLabel ?? "Sin asistencia todavía")}
+              </p>
             </div>
             <div className="grid grid-cols-3 gap-2.5">
               <Stat value={data.present} label="Asistieron" dot="bg-ok" tone="text-ok-ink" />
@@ -131,4 +134,16 @@ function QuickAction({ href, label, Icon }: { href: string; label: string; Icon:
       {label}
     </Link>
   );
+}
+
+/** "Encuentro 19:30" today, or "Próximo: sábado 19:30". */
+function describeToday(today: string, days: number[], time: string | null) {
+  if (days.length === 0) return null;
+  const at = time ? ` ${time}` : "";
+  if (days.includes(weekdayOf(today))) return `Encuentro hoy${at}`;
+  for (let i = 1; i <= 7; i++) {
+    const d = weekdayOf(addDaysISO(today, i));
+    if (days.includes(d)) return `Próximo: ${i === 1 ? "mañana" : WEEKDAYS[d]!.toLowerCase()}${at}`;
+  }
+  return null;
 }

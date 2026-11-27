@@ -1,6 +1,6 @@
 import "server-only";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { daysUntilBirthday, formatShortDate, nextAge, todayISO, addDaysISO } from "@/lib/dates";
+import { addDaysISO, daysUntilBirthday, formatShortDate, nextAge, todayISO, weekdayOf } from "@/lib/dates";
 import { db, schema } from "./db";
 import { sendPushToUsers } from "./push";
 
@@ -14,6 +14,7 @@ const DEFAULT_PREFS: Omit<Prefs, "userId"> = {
   absences: true,
   assignedAlerts: true,
   invitations: true,
+  meetingReminder: true,
   mutedSiteIds: [],
 };
 
@@ -24,8 +25,10 @@ const DEFAULT_PREFS: Omit<Prefs, "userId"> = {
  */
 export async function runDailyJob(now = new Date()) {
   const today = todayISO(now);
-  const sites = await db.select({ id: schema.sites.id, name: schema.sites.name }).from(schema.sites);
-  const summary = { birthdayAlerts: 0, absenceAlerts: 0, pushes: 0 };
+  const sites = await db
+    .select({ id: schema.sites.id, name: schema.sites.name, meetingDays: schema.sites.meetingDays, meetingTime: schema.sites.meetingTime })
+    .from(schema.sites);
+  const summary = { birthdayAlerts: 0, absenceAlerts: 0, meetingReminders: 0, pushes: 0 };
 
   for (const site of sites) {
     const members = await db
@@ -40,6 +43,21 @@ export async function runDailyJob(now = new Date()) {
       .where(inArray(schema.notificationPreferences.userId, members.map((m) => m.userId)));
     const prefsOf = (userId: string) => ({ ...DEFAULT_PREFS, ...prefRows.find((p) => p.userId === userId) });
     const notMuted = (userId: string) => !prefsOf(userId).mutedSiteIds.includes(site.id);
+
+    /* Meeting day reminder */
+    if (site.meetingDays.includes(weekdayOf(today))) {
+      const recipients = members.map((m) => m.userId).filter((id) => notMuted(id) && prefsOf(id).meetingReminder);
+      if (recipients.length) {
+        const r = await sendPushToUsers(recipients, {
+          title: site.meetingTime ? `Hoy hay encuentro a las ${site.meetingTime}` : "Hoy hay encuentro",
+          body: `${site.name} · Acordate de tomar asistencia.`,
+          url: `/s/${site.id}/asistencia`,
+          tag: `meeting-${site.id}-${today}`,
+        });
+        summary.meetingReminders++;
+        summary.pushes += r.sent;
+      }
+    }
 
     const youths = await db
       .select()

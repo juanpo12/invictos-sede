@@ -9,7 +9,12 @@ Web app instalable (PWA): se usa desde el navegador o se agrega a la pantalla de
 
 1. **Crear el proyecto en Supabase**
    - *Authentication → Providers → Email*: dejar activado. Recomendado: desactivar **Confirm email**, porque las cuentas solo se crean desde invitaciones.
-   - *Authentication → URL Configuration*: poner la URL de la app en **Site URL**.
+   - *Authentication → URL Configuration*: poner la URL de la app en **Site URL** y agregar `https://tu-app/auth/confirm` en **Redirect URLs**.
+   - *Authentication → Emails → Reset Password*: cambiar el link del template por
+     ```html
+     <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/nueva-contrasena">Elegir contraseña nueva</a>
+     ```
+     Así el link funciona aunque se abra en otro dispositivo o fuera de la app instalada. Sin este cambio también funciona, pero solo si se abre en el mismo navegador donde se pidió.
 
 2. **Variables de entorno**
    ```bash
@@ -49,11 +54,12 @@ Web app instalable (PWA): se usa desde el navegador o se agrega a la pantalla de
 src/
   app/
     login/                      Inicio de sesión
+    recuperar/  nueva-contrasena/  auth/confirm/   Recuperar contraseña
     invitacion/[token]/         Aceptar invitación / crear cuenta
     instalar/                   Guía para instalar + activar avisos
     sedes/                      Elegir o cambiar de sede
     s/[siteId]/                 Todo lo de una sede (layout con navegación)
-      asistencia/  jovenes/  alertas/  servidores/  ajustes/
+      asistencia/  jovenes/  alertas/  servidores/  ajustes/ (encuentros, notificaciones)
     api/cron/daily/             Tarea diaria (cumpleaños y ausencias)
     manifest.ts                 Manifest de la PWA
   server/
@@ -80,7 +86,16 @@ public/sw.js                    Service worker: notificaciones y página sin con
 
 - En iPhone funcionan con iOS 16.4 o más nuevo y **solo si la app está agregada a la pantalla de inicio**. El permiso se pide con un toque, en `/instalar` o en *Ajustes → Notificaciones*.
 - Cada dispositivo guarda su suscripción en `push_subscriptions`; las que vencen se borran solas.
-- La tarea diaria crea alertas de cumpleaños (7 días antes) y avisa a cada servidor según la anticipación que eligió. También crea una alerta cuando alguien falta 3 encuentros seguidos y se la asigna a quien lo acompaña (o a un líder).
+- La tarea diaria:
+  - crea alertas de cumpleaños (7 días antes) y avisa a cada servidor según la anticipación que eligió;
+  - crea una alerta cuando alguien falta 3 encuentros seguidos y se la asigna a quien lo acompaña (o a un líder);
+  - los días de encuentro, a la mañana, recuerda que hay encuentro y que hay que tomar asistencia.
+- Cada servidor elige qué avisos recibir y de qué sedes en *Ajustes → Notificaciones*.
+
+### Encuentros y acompañantes
+
+- El administrador carga los días y el horario en *Ajustes → Días y horario de encuentros*. Inicio muestra si hoy hay encuentro o cuál es el próximo.
+- Líderes y administradores eligen quién acompaña a cada joven desde su perfil. Las alertas abiertas de ese joven pasan a la persona nueva y le llega un aviso. En *Jóvenes → Los que acompaño* cada servidor ve a los suyos.
 
 ## Scripts
 
@@ -94,9 +109,3 @@ public/sw.js                    Service worker: notificaciones y página sin con
 | `npm run db:studio` | Explorador de la base |
 | `npm run bootstrap` | Crea una sede y su administrador |
 | `npm run vapid` | Genera claves VAPID para las notificaciones |
-
-## Pendiente
-
-- Recuperar contraseña: por ahora la resetea un administrador desde el panel de Supabase.
-- Recordatorio de "hoy hay encuentro": falta cargar los días y horarios de cada sede.
-- Asignar quién acompaña a cada joven desde la app (el campo `mentor_id` ya existe).

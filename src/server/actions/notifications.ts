@@ -40,6 +40,7 @@ const prefsSchema = z.object({
   absences: z.boolean(),
   assignedAlerts: z.boolean(),
   invitations: z.boolean(),
+  meetingReminder: z.boolean(),
   mutedSiteIds: z.array(z.uuid()),
 });
 

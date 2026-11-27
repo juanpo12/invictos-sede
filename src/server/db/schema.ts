@@ -41,6 +41,13 @@ export const profiles = pgTable("profiles", {
 export const sites = pgTable("sites", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  /** Weekdays with a meeting: 0 = Sunday … 6 = Saturday. */
+  meetingDays: integer("meeting_days")
+    .array()
+    .notNull()
+    .default(sql`'{}'::integer[]`),
+  /** Local time in Argentina, "HH:MM". */
+  meetingTime: text("meeting_time"),
   createdAt: createdAt(),
 }).enableRLS();
 
@@ -209,6 +216,8 @@ export const notificationPreferences = pgTable("notification_preferences", {
   absences: boolean("absences").notNull().default(true),
   assignedAlerts: boolean("assigned_alerts").notNull().default(true),
   invitations: boolean("invitations").notNull().default(true),
+  /** Morning reminder on meeting days. */
+  meetingReminder: boolean("meeting_reminder").notNull().default(true),
   mutedSiteIds: uuid("muted_site_ids")
     .array()
     .notNull()
