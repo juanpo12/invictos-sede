@@ -17,9 +17,11 @@ export function hasRole(role: MemberRole, minRole: MemberRole) {
 /** Returns the signed-in user or null. Deduplicated per request. */
 export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
   const supabase = await createSupabaseServerClient();
-  const { data } = await supabase.auth.getUser();
-  const user = data.user;
-  if (!user?.email) return null;
+  // Verified locally against the project's signing keys: no network round trip.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub || !claims.email) return null;
+  const user = { id: claims.sub, email: claims.email as string, user_metadata: claims.user_metadata };
 
   const [profile] = await db.select().from(schema.profiles).where(eq(schema.profiles.id, user.id));
   if (profile) return { id: profile.id, email: profile.email, fullName: profile.fullName };

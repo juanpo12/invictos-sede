@@ -3,7 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_PATHS = ["/login", "/recuperar", "/auth", "/invitacion", "/instalar", "/api/cron"];
 
-/** Refreshes the Supabase session cookie and sends signed-out users to /login. */
+/**
+ * Refreshes the Supabase session cookie and sends signed-out users to /login.
+ * `getClaims` verifies the JWT locally (no round trip to Supabase Auth on every
+ * request) when the project uses asymmetric signing keys.
+ */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -18,11 +22,11 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const { data } = await supabase.auth.getUser();
+  const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
 
-  if (!data.user && !isPublic) {
+  if (!data?.claims && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = path === "/" ? "" : `?next=${encodeURIComponent(path)}`;

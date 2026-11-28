@@ -50,7 +50,7 @@ export function BottomNav({ siteId, isAdmin, openAlerts }: NavProps) {
           <Link
             key={href}
             href={href}
-            className={cn("relative flex flex-col items-center gap-1 py-1 text-[11px]", active ? "font-semibold text-ink" : "font-medium text-muted")}
+            className={cn("relative flex flex-col items-center gap-1 py-1 text-[11px] transition-transform active:scale-90", active ? "font-semibold text-ink" : "font-medium text-muted")}
           >
             <Icon size={24} strokeWidth={active ? 1.8 : 1.6} className={active ? "" : "text-icon"} />
             {label}
@@ -86,7 +86,7 @@ export function Sidebar({ siteId, siteName, userName, roleLabel, isAdmin, openAl
               key={href}
               href={href}
               className={cn(
-                "flex h-11 items-center gap-3 rounded-xl px-3 text-[15px]",
+                "flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition-transform active:scale-[.98]",
                 active ? "bg-surface font-semibold text-ink" : "font-medium text-muted hover:bg-surface/60",
               )}
             >

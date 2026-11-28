@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { saveAttendance } from "@/server/actions/attendance";
 import { CheckIcon, ChevronLeft, SearchIcon, XIcon } from "@/components/icons";
@@ -27,6 +28,7 @@ export function AttendanceSheet({
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const router = useRouter();
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -92,7 +94,7 @@ export function AttendanceSheet({
                 aria-label="Cambiar fecha"
                 value={heldOn}
                 max={today}
-                onChange={(e) => e.target.value && (window.location.search = `?fecha=${e.target.value}`)}
+                onChange={(e) => e.target.value && router.push(`/s/${siteId}/asistencia?fecha=${e.target.value}`)}
                 className="w-6 cursor-pointer bg-transparent text-transparent outline-none [&::-webkit-calendar-picker-indicator]:opacity-60"
               />
             </label>

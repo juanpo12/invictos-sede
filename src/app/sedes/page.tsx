@@ -5,6 +5,7 @@ import { signOut } from "@/server/actions/auth";
 import { requireUser } from "@/server/auth";
 import { listMySites, pendingInvitationsFor } from "@/server/queries";
 import { ChevronRight, MailIcon } from "@/components/icons";
+import { SubmitButton } from "@/components/submit-button";
 import { Chip, cn } from "@/components/ui";
 
 export const metadata = { title: "Mis sedes · INVICTOS" };
@@ -37,7 +38,7 @@ export default async function SitesPage({ searchParams }: { searchParams: Promis
         <div className="flex flex-col gap-3">
           {sites.map((s, i) => (
             <form key={s.id} action={enterSite.bind(null, s.id)}>
-              <button
+              <SubmitButton
                 className={cn(
                   "flex w-full items-center gap-3.5 rounded-[20px] border p-[18px] text-left transition active:scale-[.99]",
                   i === 0 ? "border-[1.5px] border-ink" : "border-line",
@@ -58,7 +59,7 @@ export default async function SitesPage({ searchParams }: { searchParams: Promis
                   </span>
                 </span>
                 {s.openAlerts > 0 ? <Chip tone="warn" dot={false}>{s.openAlerts} {s.openAlerts === 1 ? "alerta" : "alertas"}</Chip> : <Chip tone="off" dot={false}>Al día</Chip>}
-              </button>
+              </SubmitButton>
             </form>
           ))}
         </div>
@@ -86,7 +87,7 @@ export default async function SitesPage({ searchParams }: { searchParams: Promis
       )}
 
       <form action={signOut} className="mt-auto">
-        <button className="w-full py-3 text-[15px] text-muted">Cerrar sesión</button>
+        <SubmitButton className="w-full py-3 text-[15px] text-muted">Cerrar sesión</SubmitButton>
       </form>
     </main>
   );
