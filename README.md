@@ -109,3 +109,4 @@ public/sw.js                    Service worker: notificaciones y página sin con
 | `npm run db:studio` | Explorador de la base |
 | `npm run bootstrap` | Crea una sede y su administrador |
 | `npm run vapid` | Genera claves VAPID para las notificaciones |
+# invictos-sede
