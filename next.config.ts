@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
     },
   },
   experimental: {
+    // Screens already visited are reused from the client cache for 5 minutes,
+    // so moving between tabs is instant. Saving anything (revalidatePath in
+    // the server actions) clears it, so your own changes show up right away.
+    staleTimes: { dynamic: 300, static: 300 },
     serverActions: {
       // Youth photos are uploaded through a Server Action.
       bodySizeLimit: "6mb",
