@@ -70,6 +70,14 @@ export async function uploadYouthPhoto(siteId: string, youthId: string, file: Fi
   return path;
 }
 
+/** Deletes a photo that is no longer linked to anyone. Never fails the caller. */
+export async function removeYouthPhoto(path: string) {
+  try {
+    await createSupabaseAdminClient().storage.from(PHOTO_BUCKET).remove([path]);
+    signedCache.delete(path);
+  } catch {}
+}
+
 /**
  * Replaces photos uploaded at full size with small ones, a few per run.
  * The original is only removed once the small copy is stored and linked.

@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireMembership, UUID } from "@/server/auth";
+import { hasRole, requireMembership, UUID } from "@/server/auth";
 import { signPhotos } from "@/server/photos";
 import { countNotes, getYouth, listNotes } from "@/server/queries";
 import { formatDateTime } from "@/lib/dates";
 import { ChevronLeft, LockIcon } from "@/components/icons";
 import { Avatar, cn } from "@/components/ui";
 import { NoteComposer } from "./note-composer";
+import { NoteBody } from "./note-item";
 
 export const metadata = { title: "Notas · INVICTOS" };
 
@@ -18,7 +19,7 @@ export default async function NotesPage({
   searchParams: Promise<{ tipo?: string }>;
 }) {
   const [{ siteId, youthId }, { tipo }] = await Promise.all([params, searchParams]);
-  const { user, site } = await requireMembership(siteId);
+  const { user, site, role } = await requireMembership(siteId);
   if (!UUID.test(youthId)) notFound();
   const mine = tipo === "mias";
 
@@ -83,14 +84,15 @@ export default async function NotesPage({
                     <span className="font-semibold text-ink">{n.authorId === user.id ? (mine ? "Solo vos" : "Vos") : n.authorName}</span> ·{" "}
                     {formatDateTime(n.createdAt)}
                   </p>
-                  <p
-                    className={cn(
-                      "rounded-[14px] px-3.5 py-3 text-[15px] leading-relaxed whitespace-pre-line",
-                      n.isPrivate ? "border border-line" : "bg-surface",
-                    )}
-                  >
-                    {n.body}
-                  </p>
+                  <NoteBody
+                    key={n.body}
+                    siteId={site.id}
+                    noteId={n.id}
+                    body={n.body}
+                    isPrivate={n.isPrivate}
+                    canEdit={n.authorId === user.id}
+                    canDelete={n.authorId === user.id || (!n.isPrivate && hasRole(role, "admin"))}
+                  />
                 </div>
               </li>
             ))}

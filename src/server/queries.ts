@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { addDaysISO, daysUntilBirthday, todayISO } from "@/lib/dates";
 import { db, schema } from "./db";
 
@@ -109,16 +109,35 @@ export async function getYouth(siteId: string, youthId: string) {
   return row ?? null;
 }
 
-/** Status of the youth in the site's last `limit` meetings, oldest first. */
+/** Status of the youth in the site's last `limit` regular meetings, oldest first. */
 export async function getAttendanceHistory(siteId: string, youthId: string, limit = 12) {
   const recent = await db
     .select({ id: meetings.id, heldOn: meetings.heldOn, status: attendance.status })
     .from(meetings)
     .leftJoin(attendance, and(eq(attendance.meetingId, meetings.id), eq(attendance.youthId, youthId)))
-    .where(eq(meetings.siteId, siteId))
+    .where(and(eq(meetings.siteId, siteId), eq(meetings.kind, "meeting")))
     .orderBy(desc(meetings.heldOn))
     .limit(limit);
   return recent.reverse();
+}
+
+/** Special events the youth took part in, most recent first. */
+export async function getEventsAttended(siteId: string, youthId: string, limit = 8) {
+  return db
+    .select({ id: meetings.id, heldOn: meetings.heldOn, kind: meetings.kind, name: meetings.name })
+    .from(meetings)
+    .innerJoin(attendance, and(eq(attendance.meetingId, meetings.id), eq(attendance.youthId, youthId), eq(attendance.status, "present")))
+    .where(and(eq(meetings.siteId, siteId), ne(meetings.kind, "meeting")))
+    .orderBy(desc(meetings.heldOn))
+    .limit(limit);
+}
+
+export async function listInactiveYouths(siteId: string) {
+  return db
+    .select({ id: youths.id, firstName: youths.firstName, lastName: youths.lastName })
+    .from(youths)
+    .where(and(eq(youths.siteId, siteId), eq(youths.active, false)))
+    .orderBy(asc(youths.firstName), asc(youths.lastName));
 }
 
 /* ---------- Attendance ---------- */
@@ -127,7 +146,7 @@ export async function getAttendanceSheet(siteId: string, heldOn: string) {
   // All three at once instead of one after another.
   const [[meeting], list, marks] = await Promise.all([
     db
-      .select({ id: meetings.id })
+      .select({ id: meetings.id, kind: meetings.kind, name: meetings.name })
       .from(meetings)
       .where(and(eq(meetings.siteId, siteId), eq(meetings.heldOn, heldOn))),
     listYouths(siteId),
@@ -141,25 +160,34 @@ export async function getAttendanceSheet(siteId: string, heldOn: string) {
 
   return {
     meetingId: meeting?.id ?? null,
+    kind: meeting?.kind ?? "meeting",
+    name: meeting?.name ?? null,
     youths: list.map((y) => ({ ...y, status: (byYouth[y.id] ?? null) as "present" | "absent" | null })),
   };
 }
 
-/** Which of these dates already have attendance saved. */
-export async function datesWithAttendance(siteId: string, dates: string[]) {
-  if (dates.length === 0) return new Set<string>();
-  const rows = await db
-    .select({ heldOn: meetings.heldOn })
+/** Meetings and events of the site in a date range, with how many were marked. */
+export async function listMeetingsBetween(siteId: string, from: string, to: string) {
+  return db
+    .select({
+      heldOn: meetings.heldOn,
+      kind: meetings.kind,
+      name: meetings.name,
+      present: sql<number>`count(*) filter (where ${attendance.status} = 'present')`.mapWith(Number),
+      absent: sql<number>`count(*) filter (where ${attendance.status} = 'absent')`.mapWith(Number),
+    })
     .from(meetings)
-    .where(and(eq(meetings.siteId, siteId), inArray(meetings.heldOn, dates)));
-  return new Set(rows.map((r) => r.heldOn));
+    .leftJoin(attendance, eq(attendance.meetingId, meetings.id))
+    .where(and(eq(meetings.siteId, siteId), gte(meetings.heldOn, from), lte(meetings.heldOn, to)))
+    .groupBy(meetings.id)
+    .orderBy(desc(meetings.heldOn));
 }
 
 /* ---------- Dashboard ---------- */
 
 export async function getDashboard(siteId: string, userId: string) {
   const today = todayISO();
-  const [[meeting], counts, [{ n: openAlerts }], [{ n: youthCount }], todo, birthdayRows] = await Promise.all([
+  const [[meeting], counts, [{ n: openAlerts }], [{ n: youthCount }], todo, upcomingEvents, birthdayRows] = await Promise.all([
     db
       .select({ id: meetings.id })
       .from(meetings)
@@ -174,6 +202,12 @@ export async function getDashboard(siteId: string, userId: string) {
     db.select({ n: count() }).from(youths).where(and(eq(youths.siteId, siteId), eq(youths.active, true))),
     listAlerts(siteId, userId, "mine", 3),
     db
+      .select({ heldOn: meetings.heldOn, kind: meetings.kind, name: meetings.name })
+      .from(meetings)
+      .where(and(eq(meetings.siteId, siteId), ne(meetings.kind, "meeting"), gte(meetings.heldOn, today)))
+      .orderBy(asc(meetings.heldOn))
+      .limit(3),
+    db
       .select({ id: youths.id, firstName: youths.firstName, lastName: youths.lastName, birthDate: youths.birthDate, photoPath: youths.photoPath })
       .from(youths)
       .where(and(eq(youths.siteId, siteId), eq(youths.active, true), sql`${youths.birthDate} is not null`)),
@@ -186,7 +220,7 @@ export async function getDashboard(siteId: string, userId: string) {
     .filter((y) => y.inDays <= 7)
     .sort((a, b) => a.inDays - b.inDays);
 
-  return { today, present, absent, openAlerts, youthCount, todo, birthdays, attendanceTaken: !!meeting };
+  return { today, present, absent, openAlerts, youthCount, todo, birthdays, upcomingEvents, attendanceTaken: !!meeting };
 }
 
 /* ---------- Alerts ---------- */
@@ -289,6 +323,16 @@ export async function listMembers(siteId: string) {
     daysSinceSeen: r.lastSeenAt ? Math.floor((now - r.lastSeenAt.getTime()) / 86_400_000) : null,
     otherSites: others.filter((o) => o.userId === r.userId && o.siteId !== siteId).map((o) => o.siteName),
   }));
+}
+
+/** Just id and name, for "assign to" pickers. */
+export async function listMemberNames(siteId: string) {
+  return db
+    .select({ id: profiles.id, name: profiles.fullName })
+    .from(memberships)
+    .innerJoin(profiles, eq(profiles.id, memberships.userId))
+    .where(eq(memberships.siteId, siteId))
+    .orderBy(asc(profiles.fullName));
 }
 
 export async function listOpenInvitations(siteId: string) {

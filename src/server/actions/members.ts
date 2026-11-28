@@ -102,3 +102,27 @@ export async function revokeInvitation(siteId: string, invitationId: string) {
     .where(and(eq(schema.invitations.id, invitationId), eq(schema.invitations.siteId, site.id)));
   revalidatePath(`/s/${site.id}/servidores`);
 }
+
+/** Takes someone out of the site. Their alerts and youths go back to "unassigned". */
+export async function removeMember(siteId: string, membershipId: string) {
+  const { user, site } = await requireMembership(siteId, "admin");
+  const [target] = await db
+    .select()
+    .from(schema.memberships)
+    .where(and(eq(schema.memberships.id, membershipId), eq(schema.memberships.siteId, site.id)));
+  if (!target) return;
+  if (target.userId === user.id) throw new Error("No podés quitarte a vos de la sede.");
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(schema.alerts)
+      .set({ assigneeId: null })
+      .where(and(eq(schema.alerts.siteId, site.id), eq(schema.alerts.assigneeId, target.userId), eq(schema.alerts.status, "open")));
+    await tx
+      .update(schema.youths)
+      .set({ mentorId: null })
+      .where(and(eq(schema.youths.siteId, site.id), eq(schema.youths.mentorId, target.userId)));
+    await tx.delete(schema.memberships).where(eq(schema.memberships.id, target.id));
+  });
+  revalidatePath(`/s/${site.id}`, "layout");
+}

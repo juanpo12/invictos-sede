@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCard, type AlertRow } from "@/components/alert-card";
+import { AlertCard, type AlertRow, type Assignee } from "@/components/alert-card";
+import { AlertComposer } from "@/components/alert-composer";
 import { CheckIcon } from "@/components/icons";
 import { cn } from "@/components/ui";
 
@@ -9,7 +10,21 @@ type Scope = "mine" | "all";
 type Item = AlertRow & { photo: string | null };
 
 /** Both tabs are already loaded, so switching between them is instant. */
-export function AlertsView({ siteId, userId, alerts, initialScope }: { siteId: string; userId: string; alerts: Item[]; initialScope: Scope }) {
+export function AlertsView({
+  siteId,
+  userId,
+  alerts,
+  initialScope,
+  assignees,
+  canUnassign,
+}: {
+  siteId: string;
+  userId: string;
+  alerts: Item[];
+  initialScope: Scope;
+  assignees: Assignee[];
+  canUnassign: boolean;
+}) {
   const [scope, setScope] = useState<Scope>(initialScope);
   const visible = scope === "all" ? alerts : alerts.filter((a) => a.assigneeId === userId || a.assigneeId === null);
 
@@ -39,6 +54,7 @@ export function AlertsView({ siteId, userId, alerts, initialScope }: { siteId: s
           {visible.length === 0 ? "Nada pendiente" : `${visible.length} ${visible.length === 1 ? "pendiente" : "pendientes"}`}
         </p>
       </header>
+      <AlertComposer siteId={siteId} currentUserId={userId} assignees={assignees} canUnassign={canUnassign} />
       <div role="tablist" aria-label="Qué alertas ver" className="grid grid-cols-2 rounded-[14px] bg-surface p-1">
         {tab("mine", "Asignadas a mí")}
         {tab("all", "Toda la sede")}
@@ -50,12 +66,12 @@ export function AlertsView({ siteId, userId, alerts, initialScope }: { siteId: s
             <CheckIcon size={30} />
           </span>
           <p className="text-[17px] font-semibold">Todo al día</p>
-          <p className="max-w-xs text-sm text-muted">No quedan alertas pendientes.</p>
+          <p className="max-w-xs text-sm text-muted">{scope === "mine" ? "No tenés alertas pendientes." : "No quedan alertas pendientes."}</p>
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
           {visible.map((a) => (
-            <AlertCard key={a.id} siteId={siteId} alert={a} photo={a.photo} currentUserId={userId} />
+            <AlertCard key={a.id} siteId={siteId} alert={a} photo={a.photo} currentUserId={userId} assignees={assignees} canUnassign={canUnassign} />
           ))}
         </div>
       )}

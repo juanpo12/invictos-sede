@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { deleteAttendance, saveAttendance } from "@/server/actions/attendance";
+import { deleteAttendance, saveAttendance, saveEvent } from "@/server/actions/attendance";
+import { EVENT_KINDS, type EventKind } from "@/lib/events";
 import { CheckIcon, ChevronLeft, SearchIcon, XIcon } from "@/components/icons";
-import { Avatar, cn, EmptyState, buttonStyles } from "@/components/ui";
+import { Avatar, cn, EmptyState, buttonStyles, inputStyles } from "@/components/ui";
 
 type Status = "present" | "absent" | null;
 type Row = { id: string; name: string; photo: string | null; status: Status; hint: string };
@@ -15,6 +16,7 @@ export function AttendanceSheet({
   heldOn,
   today,
   dateLabel,
+  eventName,
   alreadySaved,
   offSchedule,
   dates,
@@ -24,18 +26,21 @@ export function AttendanceSheet({
   heldOn: string;
   today: string;
   dateLabel: string;
+  /** Set when this date is a special event instead of a regular meeting. */
+  eventName: string | null;
   /** This date already has attendance stored. */
   alreadySaved: boolean;
   /** The site has meeting days and this date is not one of them. */
   offSchedule: boolean;
   /** Latest meeting days to choose from, most recent first. */
-  dates: { iso: string; label: string; taken: boolean }[];
+  dates: { iso: string; label: string; taken: boolean; upcoming: boolean }[];
   youths: Row[];
 }) {
   const [marks, setMarks] = useState<Record<string, Status>>(() => Object.fromEntries(youths.map((y) => [y.id, y.status])));
   const [query, setQuery] = useState("");
   const [saved, setSaved] = useState(false);
   const [stored, setStored] = useState(alreadySaved);
+  const [addingEvent, setAddingEvent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -76,11 +81,13 @@ export function AttendanceSheet({
   }
 
   function removeDay() {
-    if (!window.confirm(`¿Borrar la asistencia del ${dateLabel}? Se borran todas las marcas de ese día.`)) return;
+    const what = eventName ? `el evento “${eventName}”` : `la asistencia del ${dateLabel}`;
+    if (!window.confirm(`¿Borrar ${what}? Se borran todas las marcas de ese día.`)) return;
     setError(null);
     start(async () => {
       try {
         await deleteAttendance(siteId, heldOn);
+        if (eventName) return router.replace(`/s/${siteId}/asistencia`);
         setMarks(Object.fromEntries(youths.map((y) => [y.id, null])));
         setSaved(false);
         setStored(false);
@@ -126,10 +133,10 @@ export function AttendanceSheet({
                 className="w-6 cursor-pointer bg-transparent text-transparent outline-none [&::-webkit-calendar-picker-indicator]:opacity-60"
               />
             </label>
-            <h1 className="mt-1 text-[28px] font-semibold tracking-tight lg:text-[34px]">Asistencia</h1>
+            <h1 className="mt-1 text-[28px] font-semibold tracking-tight lg:text-[34px]">{eventName ?? "Asistencia"}</h1>
           </div>
           <div className="flex items-center gap-2.5">
-            <p className="mb-1 text-sm text-muted">
+            <p className="mb-1 text-sm whitespace-nowrap text-muted">
               <span className="font-semibold text-ink">{marked}</span> de {youths.length}
             </p>
             <span className="hidden lg:block">
@@ -149,22 +156,42 @@ export function AttendanceSheet({
                   d.iso === heldOn ? "border-ink bg-ink text-inverse" : "border-line",
                 )}
               >
+                {d.upcoming && <span className="font-normal opacity-70">Próximo:</span>}
                 {d.label}
                 {d.taken && <CheckIcon size={14} strokeWidth={2.4} />}
               </Link>
             ))}
+            <button
+              type="button"
+              onClick={() => setAddingEvent((v) => !v)}
+              aria-expanded={addingEvent}
+              className="flex h-[38px] shrink-0 items-center rounded-full border border-dashed border-icon px-3.5 text-sm font-medium text-muted"
+            >
+              + Evento
+            </button>
           </nav>
         )}
+        {dates.length === 0 && (
+          <button type="button" onClick={() => setAddingEvent((v) => !v)} aria-expanded={addingEvent} className="self-start text-sm font-medium underline underline-offset-2">
+            + Crear un evento (evangelismo, juntada…)
+          </button>
+        )}
+        {addingEvent && <EventForm siteId={siteId} today={today} onClose={() => setAddingEvent(false)} />}
         {offSchedule && (
           <p className="rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm text-warn-ink">
             Este día no es día de encuentro de la sede.{stored ? " Si lo guardaste por error, podés borrarlo." : ""}
           </p>
         )}
-        {stored && (
-          <button type="button" onClick={removeDay} disabled={pending} className="self-start text-sm text-muted underline underline-offset-2">
-            Borrar la asistencia de este día
-          </button>
-        )}
+        <div className="flex items-center justify-between gap-4 text-sm">
+          <Link href={`/s/${siteId}/asistencia/historial`} className="font-medium underline underline-offset-2">
+            Historial
+          </Link>
+          {stored && (
+            <button type="button" onClick={removeDay} disabled={pending} className="text-muted underline underline-offset-2">
+              {eventName ? "Borrar este evento" : "Borrar la asistencia de este día"}
+            </button>
+          )}
+        </div>
         <div className="h-1 overflow-hidden rounded-full bg-surface">
           <div className="h-1 bg-ink transition-all duration-300" style={{ width: `${Math.round((marked / youths.length) * 100)}%` }} />
         </div>
@@ -269,6 +296,61 @@ export function AttendanceSheet({
         </button>
       </div>
     </main>
+  );
+}
+
+/** Creates a special event; its attendance is then taken like any other day. */
+function EventForm({ siteId, today, onClose }: { siteId: string; today: string; onClose: () => void }) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<EventKind>("evangelism");
+  const [date, setDate] = useState(today);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  function create() {
+    setError(null);
+    start(async () => {
+      try {
+        const result = await saveEvent(siteId, { heldOn: date, kind, name });
+        if (result.error) return setError(result.error);
+        onClose();
+        router.push(`/s/${siteId}/asistencia?fecha=${date}`);
+      } catch {
+        setError("No se pudo crear el evento. Probá de nuevo.");
+      }
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5 rounded-2xl border border-line p-3.5">
+      <p className="text-[15px] font-semibold">Nuevo evento</p>
+      <div className="flex gap-2">
+        {EVENT_KINDS.map((k) => (
+          <button
+            key={k.id}
+            type="button"
+            aria-pressed={kind === k.id}
+            onClick={() => setKind(k.id)}
+            className={cn("h-9 rounded-full border px-3.5 text-sm font-medium", kind === k.id ? "border-ink bg-ink text-inverse" : "border-line")}
+          >
+            {k.label}
+          </button>
+        ))}
+      </div>
+      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Nombre (opcional). Ej.: En la plaza" aria-label="Nombre del evento" className={cn(inputStyles, "h-12")} />
+      <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Fecha del evento" className={cn(inputStyles, "h-12")} />
+      <p className="text-[13px] text-muted">Faltar a un evento no cuenta como ausencia a los encuentros.</p>
+      {error && <p className="rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm text-warn-ink">{error}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={onClose} className={cn(buttonStyles.soft, "flex-1")}>
+          Cancelar
+        </button>
+        <button type="button" onClick={create} disabled={pending || !date} className={cn(buttonStyles.small, "h-12 flex-1 text-[15px]")}>
+          {pending ? "Creando…" : "Crear evento"}
+        </button>
+      </div>
+    </div>
   );
 }
 

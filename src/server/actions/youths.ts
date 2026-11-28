@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMembership } from "../auth";
 import { db, schema } from "../db";
-import { uploadYouthPhoto } from "../photos";
+import { removeYouthPhoto, uploadYouthPhoto } from "../photos";
 import { sendPushToUsers } from "../push";
 import type { FormState } from "./auth";
 
@@ -82,14 +82,37 @@ export async function updateYouth(siteId: string, youthId: string, _: FormState,
   const photo = pickPhoto(formData);
   if (photo) {
     try {
+      const [{ old }] = await db.select({ old: schema.youths.photoPath }).from(schema.youths).where(eq(schema.youths.id, youthId));
       const path = await uploadYouthPhoto(site.id, youthId, photo);
       await db.update(schema.youths).set({ photoPath: path }).where(eq(schema.youths.id, youthId));
+      if (old) await removeYouthPhoto(old);
     } catch (e) {
       return { error: (e as Error).message };
     }
   }
   revalidatePath(`/s/${site.id}`, "layout");
   redirect(`/s/${site.id}/jovenes/${youthId}`);
+}
+
+/**
+ * "Dar de baja": the youth leaves the lists and stops generating alerts, but
+ * their history stays and they can be brought back.
+ */
+export async function setYouthActive(siteId: string, youthId: string, active: boolean) {
+  const { user, site } = await requireMembership(siteId);
+  const updated = await db
+    .update(schema.youths)
+    .set({ active })
+    .where(and(eq(schema.youths.id, youthId), eq(schema.youths.siteId, site.id)))
+    .returning({ id: schema.youths.id });
+  if (!updated.length) throw new Error("Joven no encontrado");
+  if (!active) {
+    await db
+      .update(schema.alerts)
+      .set({ status: "done", resolvedAt: new Date(), resolvedBy: user.id })
+      .where(and(eq(schema.alerts.youthId, youthId), eq(schema.alerts.siteId, site.id), eq(schema.alerts.status, "open")));
+  }
+  revalidatePath(`/s/${site.id}`, "layout");
 }
 
 /** The form has two file inputs (camera and gallery); use whichever has a file. */

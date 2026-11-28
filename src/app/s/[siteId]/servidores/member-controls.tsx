@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { changeRole, inviteMember, revokeInvitation } from "@/server/actions/members";
+import { changeRole, inviteMember, removeMember, revokeInvitation } from "@/server/actions/members";
 import { buttonStyles, Field, inputStyles } from "@/components/ui";
 
 type Role = "admin" | "leader" | "server";
@@ -42,6 +42,23 @@ export function RoleSelect({ siteId, membershipId, role, name }: { siteId: strin
         </option>
       ))}
     </select>
+  );
+}
+
+export function RemoveMemberButton({ siteId, membershipId, name }: { siteId: string; membershipId: string; name: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <button
+      disabled={pending}
+      aria-label={`Quitar a ${name} de la sede`}
+      onClick={() => {
+        if (!window.confirm(`¿Quitar a ${name} de la sede? Deja de ver los datos. Sus alertas y los jóvenes que acompaña quedan sin asignar.`)) return;
+        start(() => removeMember(siteId, membershipId));
+      }}
+      className="h-9 shrink-0 rounded-lg border border-line bg-bg px-2.5 text-[13px] font-medium text-muted"
+    >
+      {pending ? "…" : "Quitar"}
+    </button>
   );
 }
 

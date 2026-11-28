@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireMembership } from "@/server/auth";
 import { signPhotos } from "@/server/photos";
-import { listYouths } from "@/server/queries";
+import { listInactiveYouths, listYouths } from "@/server/queries";
 import { formatShortDate } from "@/lib/dates";
 import { PlusIcon } from "@/components/icons";
 import { cn, buttonStyles } from "@/components/ui";
@@ -20,7 +20,7 @@ export default async function YouthsPage({
 }) {
   const [{ siteId }, sp] = await Promise.all([params, searchParams]);
   const { site, user } = await requireMembership(siteId);
-  const rows = await listYouths(site.id);
+  const [rows, inactive] = await Promise.all([listYouths(site.id), listInactiveYouths(site.id)]);
   const photos = await signPhotos(rows.map((r) => r.photoPath));
   const base = `/s/${site.id}`;
 
@@ -56,6 +56,22 @@ export default async function YouthsPage({
           mine: y.mentorId === user.id,
         }))}
       />
+
+      {inactive.length > 0 && (
+        <details className="mt-3 rounded-2xl border border-line px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium text-muted">Dados de baja · {inactive.length}</summary>
+          <ul className="mt-2 flex flex-col">
+            {inactive.map((y) => (
+              <li key={y.id}>
+                <Link href={`${base}/jovenes/${y.id}`} prefetch={false} className="flex items-center justify-between border-t border-line py-3 text-[15px]">
+                  {`${y.firstName} ${y.lastName}`.trim()}
+                  <span className="text-[13px] text-muted">Ver y reactivar</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </main>
   );
 }
