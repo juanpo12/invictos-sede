@@ -28,13 +28,15 @@ export async function GET() {
   } catch {}
 
   const dbMs = [await time(() => db.execute(sql`select 1`)), await time(() => db.execute(sql`select 1`)), await time(() => db.execute(sql`select 1`))];
+  const parallel8Ms = await time(() => Promise.all(Array.from({ length: 8 }, () => db.execute(sql`select 1`))));
   const authMs = [await time(() => supabase.auth.getClaims()), await time(() => supabase.auth.getClaims())];
-  const dbRegion = /\.([a-z]{2}-[a-z]+-\d)\./.exec(process.env.DATABASE_URL ?? "")?.[1] ?? "desconocida";
+  const dbRegion = /[.-]([a-z]{2}-[a-z]+-\d)\./.exec(process.env.DATABASE_URL ?? "")?.[1] ?? "desconocida";
 
   return NextResponse.json({
     serverRegion: process.env.VERCEL_REGION ?? "local",
     dbRegion,
     dbRoundTripMs: dbMs,
+    parallel8Ms,
     authCheckMs: authMs,
     tokenAlg,
     localTokenCheck: tokenAlg !== null && tokenAlg !== "HS256",
