@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { addDaysISO, daysUntilBirthday, formatShortDate, nextAge, todayISO, weekdayOf } from "@/lib/dates";
 import { db, schema } from "./db";
+import { shrinkOriginalPhotos } from "./photos";
 import { sendPushToUsers } from "./push";
 
 const ABSENCE_STREAK = 3;
@@ -28,7 +29,7 @@ export async function runDailyJob(now = new Date()) {
   const sites = await db
     .select({ id: schema.sites.id, name: schema.sites.name, meetingDays: schema.sites.meetingDays, meetingTime: schema.sites.meetingTime })
     .from(schema.sites);
-  const summary = { birthdayAlerts: 0, absenceAlerts: 0, meetingReminders: 0, pushes: 0 };
+  const summary = { birthdayAlerts: 0, absenceAlerts: 0, meetingReminders: 0, pushes: 0, photosShrunk: 0 };
 
   for (const site of sites) {
     const members = await db
@@ -155,5 +156,9 @@ export async function runDailyJob(now = new Date()) {
       summary.pushes += r.sent;
     }
   }
+  // Photos uploaded before the app started shrinking them.
+  try {
+    summary.photosShrunk = await shrinkOriginalPhotos();
+  } catch {}
   return summary;
 }
