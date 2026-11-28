@@ -50,7 +50,7 @@ export function AlertsView({ siteId, userId, alerts, initialScope }: { siteId: s
             <CheckIcon size={30} />
           </span>
           <p className="text-[17px] font-semibold">Todo al día</p>
-          <p className="max-w-xs text-sm text-muted">No quedan alertas pendientes. Gracias por cuidar a los chicos.</p>
+          <p className="max-w-xs text-sm text-muted">No quedan alertas pendientes.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">

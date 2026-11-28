@@ -95,7 +95,7 @@ export default async function YouthsPage({
                 ? `No encontramos a “${q}”.`
                 : filter === "mios"
                   ? "Todavía no te asignaron a nadie para acompañar."
-                  : "No hay jóvenes con este filtro. ¡Buena señal!"
+                  : "No hay jóvenes con este filtro."
             }
           />
         )

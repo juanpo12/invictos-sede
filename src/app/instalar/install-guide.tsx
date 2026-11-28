@@ -110,7 +110,7 @@ function EnableNotifications() {
           <BellIcon size={48} strokeWidth={1.4} />
           {!done && <span className="absolute top-[18px] right-5 h-[18px] w-[18px] rounded-full border-[3px] border-bg bg-warn" />}
         </div>
-        <h1 className="mt-2.5 text-[28px] font-semibold tracking-tight">{done ? "¡Listo, avisos activados!" : "Que no se te pase nadie"}</h1>
+        <h1 className="mt-2.5 text-[28px] font-semibold tracking-tight">{done ? "Avisos activados" : "Que no se te pase nadie"}</h1>
         <p className="max-w-[300px] text-base leading-relaxed text-muted">
           {done ? "Te vamos a avisar en el celular cuando algo necesite tu atención." : "Activá los avisos y te llegan al celular, aunque la app esté cerrada."}
         </p>

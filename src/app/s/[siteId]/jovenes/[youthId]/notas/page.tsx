@@ -67,7 +67,7 @@ export default async function NotesPage({
       <section className="flex-1 px-5 py-6">
         {notes.length === 0 ? (
           <p className="py-10 text-center text-[15px] text-muted">
-            {mine ? "Todavía no escribiste notas privadas." : "Todavía no hay notas del equipo. ¡Escribí la primera!"}
+            {mine ? "Todavía no escribiste notas privadas." : "Todavía no hay notas del equipo."}
           </p>
         ) : (
           <ol className="relative flex flex-col gap-[22px]">

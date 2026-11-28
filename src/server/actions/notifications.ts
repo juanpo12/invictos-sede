@@ -28,7 +28,7 @@ export async function savePushSubscription(sub: unknown, userAgent: string) {
 export async function sendTestNotification() {
   const user = await requireUser();
   return sendPushToUsers([user.id], {
-    title: "¡Los avisos funcionan!",
+    title: "Los avisos funcionan",
     body: "Así te van a llegar los cumpleaños, ausencias y seguimientos.",
     url: "/sedes",
   });

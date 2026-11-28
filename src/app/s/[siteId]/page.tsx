@@ -79,7 +79,7 @@ export default async function HomePage({ params }: { params: Promise<{ siteId: s
 
           <section className="flex flex-col gap-2.5">
             <SectionTitle action={<SubtleLink href={`${base}/alertas`}>Ver todas</SubtleLink>}>Para hoy</SectionTitle>
-            {data.todo.length === 0 && <p className="rounded-2xl bg-surface px-4 py-4 text-[15px] text-muted">Nada pendiente. ¡Bien ahí!</p>}
+            {data.todo.length === 0 && <p className="rounded-2xl bg-surface px-4 py-4 text-[15px] text-muted">Nada pendiente.</p>}
             {data.todo.map((a) => (
               <AlertCard key={a.id} siteId={site.id} alert={a} photo={a.youthPhoto ? photos[a.youthPhoto] : null} compact />
             ))}
