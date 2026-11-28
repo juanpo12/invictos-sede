@@ -106,7 +106,8 @@ export async function runDailyJob(now = new Date()) {
     const lastMeetings = await db
       .select({ id: schema.meetings.id })
       .from(schema.meetings)
-      .where(eq(schema.meetings.siteId, site.id))
+      // Special events (evangelism, gatherings) do not count as absences.
+      .where(and(eq(schema.meetings.siteId, site.id), eq(schema.meetings.kind, "meeting")))
       .orderBy(desc(schema.meetings.heldOn))
       .limit(ABSENCE_STREAK);
     if (lastMeetings.length < ABSENCE_STREAK) continue;
@@ -122,14 +123,15 @@ export async function runDailyJob(now = new Date()) {
       );
     const presentIds = new Set(presentRows.map((r) => r.youthId));
     const streakKey = lastMeetings.map((m) => m.id.slice(0, 8)).join("-");
-    const leaders = members.filter((m) => m.role !== "server").map((m) => m.userId);
+    const everyone = members.map((m) => m.userId);
 
     for (const y of youths) {
       if (presentIds.has(y.id)) continue;
       // Ignore youths added after the streak started.
       if (y.createdAt > new Date(now.getTime() - 1000 * 60 * 60 * 24 * 21)) continue;
 
-      const assignee = y.mentorId ?? leaders[0] ?? null;
+      // Without a mentor it stays unassigned, where the whole team sees it.
+      const assignee = y.mentorId ?? null;
       const inserted = await db
         .insert(schema.alerts)
         .values({
@@ -146,9 +148,9 @@ export async function runDailyJob(now = new Date()) {
       if (!inserted.length) continue;
       summary.absenceAlerts++;
 
-      const recipients = (assignee ? [assignee] : leaders).filter((id) => notMuted(id) && prefsOf(id).absences);
+      const recipients = (assignee ? [assignee] : everyone).filter((id) => notMuted(id) && prefsOf(id).absences);
       const r = await sendPushToUsers(recipients, {
-        title: "Te asignaron un seguimiento",
+        title: assignee ? "Te asignaron un seguimiento" : "Seguimiento sin asignar",
         body: `${y.firstName} ${y.lastName} faltó ${ABSENCE_STREAK} encuentros seguidos. ¿Ya hablaste con él o ella?`,
         url: `/s/${site.id}/alertas`,
         tag: `absence-${y.id}`,

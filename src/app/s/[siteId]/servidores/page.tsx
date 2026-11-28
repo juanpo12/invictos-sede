@@ -2,7 +2,7 @@ import { requireMembership } from "@/server/auth";
 import { listMembers, listOpenInvitations } from "@/server/queries";
 import { formatShortDate, todayISO } from "@/lib/dates";
 import { Avatar } from "@/components/ui";
-import { InviteForm, RoleSelect, RevokeButton } from "./member-controls";
+import { InviteForm, RemoveMemberButton, RoleSelect, RevokeButton } from "./member-controls";
 
 export const metadata = { title: "Servidores · INVICTOS" };
 
@@ -46,6 +46,7 @@ export default async function ServersPage({ params }: { params: Promise<{ siteId
                   </p>
                 </div>
                 <RoleSelect siteId={site.id} membershipId={m.membershipId} role={m.role} name={m.fullName} />
+                {m.userId !== user.id && <RemoveMemberButton siteId={site.id} membershipId={m.membershipId} name={m.fullName} />}
               </div>
             ))}
           </section>
@@ -76,8 +77,8 @@ export default async function ServersPage({ params }: { params: Promise<{ siteId
           <section className="flex flex-col gap-2.5 rounded-[20px] border border-line p-5 text-sm leading-relaxed">
             <h2 className="text-[15px] font-semibold">Qué puede hacer cada rol</h2>
             <p><b className="font-semibold">Administrador</b> · cuentas, roles y todos los datos de la sede.</p>
-            <p><b className="font-semibold">Líder</b> · lo mismo que un servidor y además asigna alertas.</p>
-            <p><b className="font-semibold">Servidor</b> · toma asistencia, agrega notas y resuelve sus alertas.</p>
+            <p><b className="font-semibold">Líder</b> · lo mismo que un servidor y además asigna alertas a otros.</p>
+            <p><b className="font-semibold">Servidor</b> · toma asistencia, agrega notas, se pone alertas y resuelve las suyas.</p>
             <p className="mt-1 text-[13px] text-muted">Una persona puede servir en varias sedes, con un rol distinto en cada una.</p>
           </section>
         </aside>

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { requireMembership, hasRole } from "@/server/auth";
 import { signPhotos } from "@/server/photos";
 import { getDashboard, getSiteSchedule } from "@/server/queries";
-import { addDaysISO, formatLongDate, nextAge, weekdayOf, WEEKDAYS } from "@/lib/dates";
+import { addDaysISO, formatLongDate, formatShortDate, nextAge, weekdayOf, WEEKDAYS } from "@/lib/dates";
+import { eventLabel } from "@/lib/events";
 import { AlertCard } from "@/components/alert-card";
 import { AttendanceIcon, BellIcon, CheckIcon, ChevronDown, SearchIcon, ServerIcon, UserPlusIcon } from "@/components/icons";
 import { Avatar, buttonStyles, SectionTitle, SubtleLink } from "@/components/ui";
@@ -86,6 +87,18 @@ export default async function HomePage({ params }: { params: Promise<{ siteId: s
           </section>
         </div>
 
+        <div className="flex flex-col gap-5">
+        {data.upcomingEvents.length > 0 && (
+          <section className="flex flex-col gap-2.5">
+            <SectionTitle>Próximos eventos</SectionTitle>
+            {data.upcomingEvents.map((e) => (
+              <Link key={e.heldOn} href={`${base}/asistencia?fecha=${e.heldOn}`} className="flex items-center justify-between gap-3 rounded-2xl border border-line px-4 py-3.5">
+                <span className="truncate text-[15px] font-semibold">{eventLabel(e.kind, e.name)}</span>
+                <span className="shrink-0 text-[13px] text-muted">{e.heldOn === data.today ? "Hoy" : formatShortDate(e.heldOn)}</span>
+              </Link>
+            ))}
+          </section>
+        )}
         <section className="flex flex-col gap-2.5">
           <SectionTitle action={<span className="text-[13px] text-muted">7 días</span>}>Próximos cumpleaños</SectionTitle>
           {data.birthdays.length === 0 ? (
@@ -110,6 +123,7 @@ export default async function HomePage({ params }: { params: Promise<{ siteId: s
             </div>
           )}
         </section>
+        </div>
       </div>
     </main>
   );

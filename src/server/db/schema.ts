@@ -26,6 +26,9 @@ export const attendanceStatus = pgEnum("attendance_status", ["present", "absent"
 export const alertType = pgEnum("alert_type", ["follow_up", "absence", "birthday", "welcome"]);
 export const alertStatus = pgEnum("alert_status", ["open", "done"]);
 
+export const MEETING_KINDS = ["meeting", "evangelism", "gathering", "other"] as const;
+export type MeetingKind = (typeof MEETING_KINDS)[number];
+
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
 export const profiles = pgTable("profiles", {
@@ -122,6 +125,13 @@ export const meetings = pgTable(
       .notNull()
       .references(() => sites.id, { onDelete: "cascade" }),
     heldOn: date("held_on").notNull(),
+    /**
+     * "meeting" is the site's regular meeting. Anything else is a special event
+     * (see MEETING_KINDS) and does not count towards absence alerts.
+     */
+    kind: text("kind").$type<MeetingKind>().notNull().default("meeting"),
+    /** Name of a special event, e.g. "Evangelismo en la plaza". */
+    name: text("name"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("meetings_site_day_idx").on(t.siteId, t.heldOn)],

@@ -50,6 +50,33 @@ export async function saveAttendance(siteId: string, payload: z.input<typeof inp
   return { ok: true as const, present: marks.filter((m) => m.status === "present").length };
 }
 
+const eventInput = z.object({
+  heldOn: z.iso.date(),
+  kind: z.enum(["evangelism", "gathering", "other"]),
+  name: z.string().trim().max(60),
+});
+
+/** Creates (or renames) a special event on a date. Its attendance is taken like any other day. */
+export async function saveEvent(siteId: string, payload: z.input<typeof eventInput>): Promise<{ error?: string }> {
+  const { site } = await requireMembership(siteId);
+  const parsed = eventInput.safeParse(payload);
+  if (!parsed.success) return { error: "Revisá la fecha y el nombre del evento." };
+  const { heldOn, kind, name } = parsed.data;
+
+  const [existing] = await db
+    .select({ id: schema.meetings.id, kind: schema.meetings.kind })
+    .from(schema.meetings)
+    .where(and(eq(schema.meetings.siteId, site.id), eq(schema.meetings.heldOn, heldOn)));
+  if (existing?.kind === "meeting") {
+    return { error: "Ese día ya tiene cargada la asistencia de un encuentro. Elegí otra fecha o borrá esa asistencia primero." };
+  }
+  if (existing) await db.update(schema.meetings).set({ kind, name: name || null }).where(eq(schema.meetings.id, existing.id));
+  else await db.insert(schema.meetings).values({ siteId: site.id, heldOn, kind, name: name || null });
+
+  revalidatePath(`/s/${site.id}`, "layout");
+  return {};
+}
+
 /** Removes a whole day's attendance, e.g. one saved on the wrong date. */
 export async function deleteAttendance(siteId: string, heldOn: string) {
   const { site } = await requireMembership(siteId);

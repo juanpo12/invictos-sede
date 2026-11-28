@@ -2,12 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMembership, hasRole, UUID } from "@/server/auth";
 import { signPhotos } from "@/server/photos";
-import { countNotes, getAttendanceHistory, getYouth, listAlerts, listMembers, listNotes } from "@/server/queries";
+import { countNotes, getAttendanceHistory, getEventsAttended, getYouth, listAlerts, listMemberNames, listNotes } from "@/server/queries";
+import { eventLabel } from "@/lib/events";
 import { ageOn, formatDateTime, formatMonthYear, formatShortDate, todayISO } from "@/lib/dates";
 import { telHref, whatsappNumber } from "@/lib/phone";
 import { AlertCard } from "@/components/alert-card";
+import { AlertComposer } from "@/components/alert-composer";
 import { ChatIcon, ChevronLeft, ChevronRight, LockIcon, PhoneIcon, PinIcon } from "@/components/icons";
 import { Avatar, Chip, SectionTitle, SubtleLink, cn } from "@/components/ui";
+import { ReactivateButton } from "./active-controls";
 import { MentorSelect } from "./mentor-select";
 
 export default async function YouthPage({ params }: { params: Promise<{ siteId: string; youthId: string }> }) {
@@ -17,13 +20,14 @@ export default async function YouthPage({ params }: { params: Promise<{ siteId: 
 
   const canAssign = hasRole(role, "leader");
   // Every query is scoped to the site, so they can all run at once.
-  const [row, history, alerts, notes, counts, members] = await Promise.all([
+  const [row, history, events, alerts, notes, counts, members] = await Promise.all([
     getYouth(site.id, youthId),
     getAttendanceHistory(site.id, youthId),
+    getEventsAttended(site.id, youthId),
     listAlerts(site.id, user.id, "all").then((a) => a.filter((x) => x.youthId === youthId)),
     listNotes(site.id, youthId, user.id, "team"),
     countNotes(site.id, youthId, user.id),
-    canAssign ? listMembers(site.id) : Promise.resolve([]),
+    canAssign ? listMemberNames(site.id) : Promise.resolve([{ id: user.id, name: user.fullName }]),
   ]);
   if (!row) notFound();
   const { youth, mentorName } = row;
@@ -46,6 +50,13 @@ export default async function YouthPage({ params }: { params: Promise<{ siteId: 
           Editar
         </Link>
       </div>
+
+      {!youth.active && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-warn-bg px-4 py-3">
+          <p className="text-sm text-warn-ink">Dado de baja: no aparece en las listas ni en la asistencia.</p>
+          <ReactivateButton siteId={site.id} youthId={youth.id} />
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr] lg:items-start">
         <section className="flex flex-col gap-5 lg:rounded-[22px] lg:border lg:border-line lg:p-7">
@@ -91,7 +102,7 @@ export default async function YouthPage({ params }: { params: Promise<{ siteId: 
                     siteId={site.id}
                     youthId={youth.id}
                     current={youth.mentorId}
-                    members={members.map((m) => ({ id: m.userId, name: m.userId === user.id ? `${m.fullName} (vos)` : m.fullName }))}
+                    members={members.map((m) => ({ id: m.id, name: m.id === user.id ? `${m.name} (vos)` : m.name }))}
                   />
                 </dd>
               </div>
@@ -129,14 +140,35 @@ export default async function YouthPage({ params }: { params: Promise<{ siteId: 
             )}
           </section>
 
-          {alerts.length > 0 && (
+          {events.length > 0 && (
             <section className="flex flex-col gap-2.5">
-              <SectionTitle>Alertas</SectionTitle>
-              {alerts.map((a) => (
-                <AlertCard key={a.id} siteId={site.id} alert={{ ...a, youthId: null }} currentUserId={user.id} />
-              ))}
+              <SectionTitle action={<span className="text-[13px] text-muted">{events.length === 1 ? "1 evento" : `${events.length} eventos`}</span>}>Eventos</SectionTitle>
+              <div className="flex flex-wrap gap-2">
+                {events.map((e) => (
+                  <Chip key={e.id} tone="off" dot={false}>
+                    {eventLabel(e.kind, e.name)} · {formatShortDate(e.heldOn)}
+                  </Chip>
+                ))}
+              </div>
             </section>
           )}
+
+          <section className="flex flex-col gap-2.5">
+            <SectionTitle>Alertas</SectionTitle>
+            {alerts.map((a) => (
+              <AlertCard
+                key={a.id}
+                siteId={site.id}
+                alert={{ ...a, youthId: null, dueLabel: a.dueOn ? formatShortDate(a.dueOn) : null }}
+                currentUserId={user.id}
+                assignees={members}
+                canUnassign={canAssign}
+              />
+            ))}
+            {youth.active && (
+              <AlertComposer siteId={site.id} currentUserId={user.id} assignees={members} canUnassign={canAssign} youthId={youth.id} youthName={youth.firstName} />
+            )}
+          </section>
 
           <section className="flex flex-col gap-2.5">
             <SectionTitle action={<SubtleLink href={`${base}/jovenes/${youth.id}/notas`}>{counts.team ? `Ver las ${counts.team}` : "Escribir"}</SubtleLink>}>Notas</SectionTitle>
