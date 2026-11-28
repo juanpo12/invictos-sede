@@ -28,13 +28,32 @@ export async function GET() {
   } catch {}
 
   const dbMs = [await time(() => db.execute(sql`select 1`)), await time(() => db.execute(sql`select 1`)), await time(() => db.execute(sql`select 1`))];
+  const parallel8Ms = await time(() => Promise.all(Array.from({ length: 8 }, () => db.execute(sql`select 1`))));
   const authMs = [await time(() => supabase.auth.getClaims()), await time(() => supabase.auth.getClaims())];
-  const dbRegion = /\.([a-z]{2}-[a-z]+-\d)\./.exec(process.env.DATABASE_URL ?? "")?.[1] ?? "desconocida";
+  let dbHost = "desconocido";
+  let dbPort = "";
+  try {
+    const url = new URL(process.env.DATABASE_URL ?? "");
+    dbPort = url.port || "5432";
+    dbHost = url.hostname.includes("pooler") ? "pooler" : "directo";
+  } catch {}
+  let connections: unknown = null;
+  try {
+    const rows = await db.execute(
+      sql`select (select count(*)::int from pg_stat_activity where datname = current_database()) as open, current_setting('max_connections')::int as max`,
+    );
+    connections = rows[0] ?? null;
+  } catch {}
+  const dbRegion = /[.-]([a-z]{2}-[a-z]+-\d)\./.exec(process.env.DATABASE_URL ?? "")?.[1] ?? "desconocida";
 
   return NextResponse.json({
     serverRegion: process.env.VERCEL_REGION ?? "local",
     dbRegion,
+    dbHost,
+    dbPort,
+    connections,
     dbRoundTripMs: dbMs,
+    parallel8Ms,
     authCheckMs: authMs,
     tokenAlg,
     localTokenCheck: tokenAlg !== null && tokenAlg !== "HS256",
