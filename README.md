@@ -79,7 +79,7 @@ public/sw.js                    Service worker: notificaciones y página sin con
 - Un usuario pertenece a varias sedes a través de `memberships`, con un rol por sede: `admin`, `leader` o `server`.
 - **Toda** lectura y escritura de una sede pasa por `requireMembership(siteId, rolMínimo)`, que verifica la pertenencia en el servidor. Las consultas siempre filtran por `site.id`.
 - Drizzle se conecta como dueño de la base, así que no depende de RLS. Igual, todas las tablas tienen RLS activado **sin políticas**: con las claves públicas de Supabase no se puede leer nada por la API REST.
-- Teléfono y dirección solo se muestran a Líderes y Administradores.
+- Teléfono y dirección los ve todo el equipo de la sede. Líder y Servidor pueden lo mismo; el Líder además asigna alertas.
 - Las notas privadas (`is_private`) solo se devuelven a quien las escribió.
 
 ### Notificaciones

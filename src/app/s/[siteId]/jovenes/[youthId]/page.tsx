@@ -29,7 +29,6 @@ export default async function YouthPage({ params }: { params: Promise<{ siteId: 
 
   const today = todayISO();
   const name = `${youth.firstName} ${youth.lastName}`;
-  const canSeeContact = hasRole(role, "leader");
   const attended = history.filter((h) => h.status === "present").length;
   const base = `/s/${site.id}`;
   const latest = notes[0];
@@ -57,7 +56,7 @@ export default async function YouthPage({ params }: { params: Promise<{ siteId: 
             {alerts[0] ? <Chip tone="warn">{alerts[0].title}</Chip> : <Chip tone={attended > 0 ? "ok" : "off"}>{attended > 0 ? "Activo" : "Sin asistencias todavía"}</Chip>}
           </div>
 
-          {canSeeContact && youth.phone && (
+          {youth.phone && (
             <div className="grid grid-cols-3 gap-2.5">
               <ContactButton href={telHref(youth.phone)} label="Llamar" Icon={PhoneIcon} />
               {youth.hasWhatsapp ? (
@@ -77,9 +76,9 @@ export default async function YouthPage({ params }: { params: Promise<{ siteId: 
           )}
 
           <dl className="flex flex-col rounded-2xl border border-line text-sm lg:border-0">
-            {canSeeContact && <InfoRow label="Teléfono" value={youth.phone} />}
-            {canSeeContact && <InfoRow label="Dirección" value={youth.address} />}
-            {canSeeContact && youth.guardianContact && <InfoRow label="Adulto" value={youth.guardianContact} />}
+            <InfoRow label="Teléfono" value={youth.phone} />
+            <InfoRow label="Dirección" value={youth.address} />
+            {youth.guardianContact && <InfoRow label="Adulto" value={youth.guardianContact} />}
             <InfoRow label="Nacimiento" value={youth.birthDate ? new Date(`${youth.birthDate}T12:00:00Z`).toLocaleDateString("es-AR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : null} />
             {youth.invitedByName && <InfoRow label="Lo invitó" value={youth.invitedByName} />}
             {canAssign ? (
@@ -100,7 +99,7 @@ export default async function YouthPage({ params }: { params: Promise<{ siteId: 
           </dl>
           <p className="-mt-2 flex items-center gap-1.5 text-xs text-muted">
             <LockIcon size={14} className="text-icon" />
-            {canSeeContact ? "Contacto visible solo para Líderes y Administradores" : "Teléfono y dirección: solo Líderes y Administradores"}
+            Contacto visible solo para el equipo de la sede
           </p>
         </section>
 

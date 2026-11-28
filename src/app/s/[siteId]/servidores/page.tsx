@@ -76,7 +76,7 @@ export default async function ServersPage({ params }: { params: Promise<{ siteId
           <section className="flex flex-col gap-2.5 rounded-[20px] border border-line p-5 text-sm leading-relaxed">
             <h2 className="text-[15px] font-semibold">Qué puede hacer cada rol</h2>
             <p><b className="font-semibold">Administrador</b> · cuentas, roles y todos los datos de la sede.</p>
-            <p><b className="font-semibold">Líder</b> · además ve teléfonos y direcciones y asigna alertas.</p>
+            <p><b className="font-semibold">Líder</b> · lo mismo que un servidor y además asigna alertas.</p>
             <p><b className="font-semibold">Servidor</b> · toma asistencia, agrega notas y resuelve sus alertas.</p>
             <p className="mt-1 text-[13px] text-muted">Una persona puede servir en varias sedes, con un rol distinto en cada una.</p>
           </section>
