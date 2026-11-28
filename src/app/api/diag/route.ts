@@ -28,7 +28,7 @@ export async function GET() {
   } catch {}
 
   const dbMs = [await time(() => db.execute(sql`select 1`)), await time(() => db.execute(sql`select 1`)), await time(() => db.execute(sql`select 1`))];
-  const parallel8Ms = await time(() => Promise.all(Array.from({ length: 8 }, () => db.execute(sql`select 1`))));
+  const parallel12Ms = await time(() => Promise.all(Array.from({ length: 12 }, (_, i) => db.execute(sql`select ${i}::int`))));
   const authMs = [await time(() => supabase.auth.getClaims()), await time(() => supabase.auth.getClaims())];
   let dbHost = "desconocido";
   let dbPort = "";
@@ -53,7 +53,7 @@ export async function GET() {
     dbPort,
     connections,
     dbRoundTripMs: dbMs,
-    parallel8Ms,
+    parallel12Ms,
     authCheckMs: authMs,
     tokenAlg,
     localTokenCheck: tokenAlg !== null && tokenAlg !== "HS256",
