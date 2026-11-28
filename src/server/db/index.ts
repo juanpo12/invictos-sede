@@ -10,9 +10,15 @@ const sql =
   globalForDb.sql ??
   postgres(process.env.DATABASE_URL!, {
     prepare: false,
-    // Few connections per server instance: with the server next to the
-    // database a query takes a few ms, and many instances share one small pool.
-    max: 3,
+    max: 5,
+    // One query at a time per connection. Supabase's pooler on port 6543 hangs
+    // when several queries are sent down one connection before the first
+    // answers: they are sent and the answers never arrive. Screens that run
+    // more queries at once than there are connections hit exactly that.
+    max_pipeline: 1,
+    // Backstop: a query the pooler stops answering fails after 15 seconds
+    // and the pool reconnects, instead of the screen hanging.
+    query_timeout: 15,
     // Fail with an error instead of waiting forever if the database is unreachable.
     connect_timeout: 10,
     // Give connections back when the server goes idle, so paused instances
