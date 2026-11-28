@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireMembership } from "@/server/auth";
+import { requireMembership, UUID } from "@/server/auth";
 import { signPhotos } from "@/server/photos";
 import { countNotes, getYouth, listNotes } from "@/server/queries";
 import { formatDateTime } from "@/lib/dates";
@@ -19,15 +19,16 @@ export default async function NotesPage({
 }) {
   const [{ siteId, youthId }, { tipo }] = await Promise.all([params, searchParams]);
   const { user, site } = await requireMembership(siteId);
-  const row = await getYouth(site.id, youthId);
-  if (!row) notFound();
+  if (!UUID.test(youthId)) notFound();
   const mine = tipo === "mias";
 
-  const [notes, counts, photos] = await Promise.all([
+  const [row, notes, counts] = await Promise.all([
+    getYouth(site.id, youthId),
     listNotes(site.id, youthId, user.id, mine ? "mine" : "team"),
     countNotes(site.id, youthId, user.id),
-    signPhotos([row.youth.photoPath]),
   ]);
+  if (!row) notFound();
+  const photos = await signPhotos([row.youth.photoPath]);
   const name = `${row.youth.firstName} ${row.youth.lastName}`;
   const base = `/s/${site.id}/jovenes/${youthId}`;
 

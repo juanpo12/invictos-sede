@@ -26,6 +26,26 @@ const DRAFT_MAX_AGE_MS = 12 * 3600 * 1000;
 
 type Draft = { at: number; step: number; hasWhatsapp: boolean; values: Record<string, string> };
 
+const PHOTO_MAX_SIDE = 800;
+
+/** Downscales a photo in the browser. Falls back to the original if anything fails. */
+async function shrinkPhoto(file: File): Promise<File> {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], "foto.jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 function readDraft(key: string): Draft | null {
   try {
     const draft = JSON.parse(localStorage.getItem(key) ?? "null") as Draft | null;
@@ -101,9 +121,19 @@ export function YouthForm({
     saveDraft(nextStep);
   }
 
-  function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) setPreview(URL.createObjectURL(file));
+  async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setPreview(URL.createObjectURL(file));
+    // Phone cameras produce photos of several MB; the app never shows them
+    // larger than a profile picture, so send (and later download) a small one.
+    const small = await shrinkPhoto(file);
+    if (small !== file && input.files?.[0] === file) {
+      const transfer = new DataTransfer();
+      transfer.items.add(small);
+      input.files = transfer.files;
+    }
   }
 
   function next(e: React.MouseEvent<HTMLButtonElement>) {
@@ -208,11 +238,13 @@ export function YouthForm({
           </button>
         )}
         {step < 2 ? (
-          <button type="button" onClick={next} className={cn(buttonStyles.primary, "flex-1")}>
+          // Distinct keys: otherwise React turns this same button into the submit
+          // one mid-tap, and "Siguiente" on step 2 saves without showing step 3.
+          <button key="next" type="button" onClick={next} className={cn(buttonStyles.primary, "flex-1")}>
             Siguiente
           </button>
         ) : (
-          <button type="submit" disabled={pending} className={cn(buttonStyles.primary, "flex-1")}>
+          <button key="save" type="submit" disabled={pending} className={cn(buttonStyles.primary, "flex-1")}>
             {pending ? "Guardando…" : mode === "create" ? "Guardar joven" : "Guardar cambios"}
           </button>
         )}

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { addDaysISO, daysUntilBirthday, todayISO } from "@/lib/dates";
 import { db, schema } from "./db";
 
@@ -69,9 +69,8 @@ function lastPresentSubquery(siteId: string) {
     .as("lp");
 }
 
-export type YouthFilter = "todos" | "activos" | "ausentes" | "alertas" | "mios";
-
-export async function listYouths(siteId: string, filter: YouthFilter = "todos", q = "", userId?: string) {
+/** Every active youth of the site, with last attendance and open-alert flag. */
+export async function listYouths(siteId: string) {
   const lp = lastPresentSubquery(siteId);
   const openAlert = db
     .selectDistinct({ youthId: alerts.youthId })
@@ -79,7 +78,6 @@ export async function listYouths(siteId: string, filter: YouthFilter = "todos", 
     .where(and(eq(alerts.siteId, siteId), eq(alerts.status, "open")))
     .as("oa");
 
-  const search = q.trim();
   const rows = await db
     .select({
       id: youths.id,
@@ -95,34 +93,11 @@ export async function listYouths(siteId: string, filter: YouthFilter = "todos", 
     .from(youths)
     .leftJoin(lp, eq(lp.youthId, youths.id))
     .leftJoin(openAlert, eq(openAlert.youthId, youths.id))
-    .where(
-      and(
-        eq(youths.siteId, siteId),
-        eq(youths.active, true),
-        search
-          ? or(
-              ilike(youths.firstName, `%${search}%`),
-              ilike(youths.lastName, `%${search}%`),
-              ilike(sql`${youths.firstName} || ' ' || ${youths.lastName}`, `%${search}%`),
-            )
-          : undefined,
-      ),
-    )
+    .where(and(eq(youths.siteId, siteId), eq(youths.active, true)))
     .orderBy(asc(youths.firstName), asc(youths.lastName));
 
   const cutoff = addDaysISO(todayISO(), -14);
-  const withState = rows.map((r) => ({
-    ...r,
-    recentlyAbsent: !r.lastPresent || r.lastPresent < cutoff,
-  }));
-
-  return withState.filter((r) => {
-    if (filter === "activos") return !r.recentlyAbsent;
-    if (filter === "ausentes") return r.recentlyAbsent;
-    if (filter === "alertas") return r.hasAlert;
-    if (filter === "mios") return !!userId && r.mentorId === userId;
-    return true;
-  });
+  return rows.map((r) => ({ ...r, recentlyAbsent: !r.lastPresent || r.lastPresent < cutoff }));
 }
 
 export async function getYouth(siteId: string, youthId: string) {
@@ -149,18 +124,19 @@ export async function getAttendanceHistory(siteId: string, youthId: string, limi
 /* ---------- Attendance ---------- */
 
 export async function getAttendanceSheet(siteId: string, heldOn: string) {
-  const [meeting] = await db
-    .select()
-    .from(meetings)
-    .where(and(eq(meetings.siteId, siteId), eq(meetings.heldOn, heldOn)));
-
-  const list = await listYouths(siteId);
-  const marks = meeting
-    ? await db
-        .select({ youthId: attendance.youthId, status: attendance.status })
-        .from(attendance)
-        .where(eq(attendance.meetingId, meeting.id))
-    : [];
+  // All three at once instead of one after another.
+  const [[meeting], list, marks] = await Promise.all([
+    db
+      .select({ id: meetings.id })
+      .from(meetings)
+      .where(and(eq(meetings.siteId, siteId), eq(meetings.heldOn, heldOn))),
+    listYouths(siteId),
+    db
+      .select({ youthId: attendance.youthId, status: attendance.status })
+      .from(attendance)
+      .innerJoin(meetings, eq(meetings.id, attendance.meetingId))
+      .where(and(eq(meetings.siteId, siteId), eq(meetings.heldOn, heldOn))),
+  ]);
   const byYouth = Object.fromEntries(marks.map((m) => [m.youthId, m.status]));
 
   return {
@@ -173,19 +149,17 @@ export async function getAttendanceSheet(siteId: string, heldOn: string) {
 
 export async function getDashboard(siteId: string, userId: string) {
   const today = todayISO();
-  const [meeting] = await db
-    .select({ id: meetings.id })
-    .from(meetings)
-    .where(and(eq(meetings.siteId, siteId), eq(meetings.heldOn, today)));
-
-  const [counts, [{ n: openAlerts }], [{ n: youthCount }], todo, birthdayRows] = await Promise.all([
-    meeting
-      ? db
-          .select({ status: attendance.status, n: count() })
-          .from(attendance)
-          .where(eq(attendance.meetingId, meeting.id))
-          .groupBy(attendance.status)
-      : Promise.resolve([]),
+  const [[meeting], counts, [{ n: openAlerts }], [{ n: youthCount }], todo, birthdayRows] = await Promise.all([
+    db
+      .select({ id: meetings.id })
+      .from(meetings)
+      .where(and(eq(meetings.siteId, siteId), eq(meetings.heldOn, today))),
+    db
+      .select({ status: attendance.status, n: count() })
+      .from(attendance)
+      .innerJoin(meetings, eq(meetings.id, attendance.meetingId))
+      .where(and(eq(meetings.siteId, siteId), eq(meetings.heldOn, today)))
+      .groupBy(attendance.status),
     db.select({ n: count() }).from(alerts).where(and(eq(alerts.siteId, siteId), eq(alerts.status, "open"))),
     db.select({ n: count() }).from(youths).where(and(eq(youths.siteId, siteId), eq(youths.active, true))),
     listAlerts(siteId, userId, "mine", 3),

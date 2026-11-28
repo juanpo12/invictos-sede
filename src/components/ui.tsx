@@ -59,7 +59,7 @@ export function Avatar({
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className="h-full w-full object-cover" style={{ borderRadius: radius }} />
+        <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" style={{ borderRadius: radius }} />
       ) : (
         <span
           className="flex h-full w-full items-center justify-center font-semibold text-[#0A0A0A]"

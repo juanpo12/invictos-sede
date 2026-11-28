@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireMembership, hasRole } from "@/server/auth";
+import { requireMembership, hasRole, UUID } from "@/server/auth";
 import { signPhotos } from "@/server/photos";
 import { countNotes, getAttendanceHistory, getYouth, listAlerts, listMembers, listNotes } from "@/server/queries";
 import { ageOn, formatDateTime, formatMonthYear, formatShortDate, todayISO } from "@/lib/dates";
@@ -13,19 +13,21 @@ import { MentorSelect } from "./mentor-select";
 export default async function YouthPage({ params }: { params: Promise<{ siteId: string; youthId: string }> }) {
   const { siteId, youthId } = await params;
   const { user, site, role } = await requireMembership(siteId);
-  const row = await getYouth(site.id, youthId);
-  if (!row) notFound();
-  const { youth, mentorName } = row;
+  if (!UUID.test(youthId)) notFound();
 
   const canAssign = hasRole(role, "leader");
-  const [history, alerts, notes, counts, photos, members] = await Promise.all([
-    getAttendanceHistory(site.id, youth.id),
-    listAlerts(site.id, user.id, "all").then((a) => a.filter((x) => x.youthId === youth.id)),
-    listNotes(site.id, youth.id, user.id, "team"),
-    countNotes(site.id, youth.id, user.id),
-    signPhotos([youth.photoPath]),
+  // Every query is scoped to the site, so they can all run at once.
+  const [row, history, alerts, notes, counts, members] = await Promise.all([
+    getYouth(site.id, youthId),
+    getAttendanceHistory(site.id, youthId),
+    listAlerts(site.id, user.id, "all").then((a) => a.filter((x) => x.youthId === youthId)),
+    listNotes(site.id, youthId, user.id, "team"),
+    countNotes(site.id, youthId, user.id),
     canAssign ? listMembers(site.id) : Promise.resolve([]),
   ]);
+  if (!row) notFound();
+  const { youth, mentorName } = row;
+  const photos = await signPhotos([youth.photoPath]);
 
   const today = todayISO();
   const name = `${youth.firstName} ${youth.lastName}`;
