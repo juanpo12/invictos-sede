@@ -31,6 +31,10 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// A screen that has not answered in 30 seconds never will: stop it instead of
+// letting it hold a database connection for the platform's 5-minute limit.
+export const maxDuration = 30;
+
 // Applies the saved theme before paint to avoid a flash.
 const themeScript = `try{if(localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`;
 
