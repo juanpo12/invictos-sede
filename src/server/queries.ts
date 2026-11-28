@@ -145,6 +145,16 @@ export async function getAttendanceSheet(siteId: string, heldOn: string) {
   };
 }
 
+/** Which of these dates already have attendance saved. */
+export async function datesWithAttendance(siteId: string, dates: string[]) {
+  if (dates.length === 0) return new Set<string>();
+  const rows = await db
+    .select({ heldOn: meetings.heldOn })
+    .from(meetings)
+    .where(and(eq(meetings.siteId, siteId), inArray(meetings.heldOn, dates)));
+  return new Set(rows.map((r) => r.heldOn));
+}
+
 /* ---------- Dashboard ---------- */
 
 export async function getDashboard(siteId: string, userId: string) {

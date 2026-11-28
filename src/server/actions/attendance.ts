@@ -50,6 +50,15 @@ export async function saveAttendance(siteId: string, payload: z.input<typeof inp
   return { ok: true as const, present: marks.filter((m) => m.status === "present").length };
 }
 
+/** Removes a whole day's attendance, e.g. one saved on the wrong date. */
+export async function deleteAttendance(siteId: string, heldOn: string) {
+  const { site } = await requireMembership(siteId);
+  const day = z.iso.date().parse(heldOn);
+  // Marks go with the meeting (cascade).
+  await db.delete(schema.meetings).where(and(eq(schema.meetings.siteId, site.id), eq(schema.meetings.heldOn, day)));
+  revalidatePath(`/s/${site.id}`, "layout");
+}
+
 function sqlExcluded(column: string) {
   return sql.raw(`excluded.${column}`);
 }
