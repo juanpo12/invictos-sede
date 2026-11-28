@@ -73,6 +73,17 @@ export function weekdayOf(iso: string) {
   return new Date(`${iso}T12:00:00Z`).getUTCDay();
 }
 
+/** The last `count` meeting days up to and including today, most recent first. */
+export function recentMeetingDates(todayIso: string, days: number[], count: number) {
+  const out: string[] = [];
+  if (days.length === 0) return out;
+  for (let back = 0; out.length < count && back < 7 * count; back++) {
+    const iso = addDaysISO(todayIso, -back);
+    if (days.includes(weekdayOf(iso))) out.push(iso);
+  }
+  return out;
+}
+
 /** "Sábados a las 19:30", "Miércoles y sábados a las 20:00" */
 export function describeSchedule(days: number[], time: string | null) {
   if (days.length === 0) return null;

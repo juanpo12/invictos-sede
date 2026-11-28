@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { saveAttendance } from "@/server/actions/attendance";
+import { deleteAttendance, saveAttendance } from "@/server/actions/attendance";
 import { CheckIcon, ChevronLeft, SearchIcon, XIcon } from "@/components/icons";
 import { Avatar, cn, EmptyState, buttonStyles } from "@/components/ui";
 
@@ -15,17 +15,27 @@ export function AttendanceSheet({
   heldOn,
   today,
   dateLabel,
+  alreadySaved,
+  offSchedule,
+  dates,
   youths,
 }: {
   siteId: string;
   heldOn: string;
   today: string;
   dateLabel: string;
+  /** This date already has attendance stored. */
+  alreadySaved: boolean;
+  /** The site has meeting days and this date is not one of them. */
+  offSchedule: boolean;
+  /** Latest meeting days to choose from, most recent first. */
+  dates: { iso: string; label: string; taken: boolean }[];
   youths: Row[];
 }) {
   const [marks, setMarks] = useState<Record<string, Status>>(() => Object.fromEntries(youths.map((y) => [y.id, y.status])));
   const [query, setQuery] = useState("");
   const [saved, setSaved] = useState(false);
+  const [stored, setStored] = useState(alreadySaved);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -58,11 +68,29 @@ export function AttendanceSheet({
       try {
         await saveAttendance(siteId, { heldOn, marks: payload });
         setSaved(true);
+        setStored(true);
       } catch {
         setError("No se pudo guardar. Revisá la conexión y probá de nuevo.");
       }
     });
   }
+
+  function removeDay() {
+    if (!window.confirm(`¿Borrar la asistencia del ${dateLabel}? Se borran todas las marcas de ese día.`)) return;
+    setError(null);
+    start(async () => {
+      try {
+        await deleteAttendance(siteId, heldOn);
+        setMarks(Object.fromEntries(youths.map((y) => [y.id, null])));
+        setSaved(false);
+        setStored(false);
+      } catch {
+        setError("No se pudo borrar. Revisá la conexión y probá de nuevo.");
+      }
+    });
+  }
+
+  const dateHref = (iso: string) => `/s/${siteId}/asistencia?fecha=${iso}`;
 
   if (youths.length === 0) {
     return (
@@ -94,11 +122,11 @@ export function AttendanceSheet({
                 aria-label="Cambiar fecha"
                 value={heldOn}
                 max={today}
-                onChange={(e) => e.target.value && router.push(`/s/${siteId}/asistencia?fecha=${e.target.value}`)}
+                onChange={(e) => e.target.value && router.push(dateHref(e.target.value))}
                 className="w-6 cursor-pointer bg-transparent text-transparent outline-none [&::-webkit-calendar-picker-indicator]:opacity-60"
               />
             </label>
-            <h1 className="mt-1 text-[28px] font-semibold tracking-tight lg:text-[34px]">{heldOn === today ? "Asistencia" : "Asistencia anterior"}</h1>
+            <h1 className="mt-1 text-[28px] font-semibold tracking-tight lg:text-[34px]">Asistencia</h1>
           </div>
           <div className="flex items-center gap-2.5">
             <p className="mb-1 text-sm text-muted">
@@ -109,6 +137,34 @@ export function AttendanceSheet({
             </span>
           </div>
         </div>
+        {dates.length > 0 && (
+          <nav aria-label="Día del encuentro" className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 lg:mx-0 lg:px-0">
+            {dates.map((d) => (
+              <Link
+                key={d.iso}
+                href={dateHref(d.iso)}
+                aria-current={d.iso === heldOn ? "date" : undefined}
+                className={cn(
+                  "flex h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium",
+                  d.iso === heldOn ? "border-ink bg-ink text-inverse" : "border-line",
+                )}
+              >
+                {d.label}
+                {d.taken && <CheckIcon size={14} strokeWidth={2.4} />}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {offSchedule && (
+          <p className="rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm text-warn-ink">
+            Este día no es día de encuentro de la sede.{stored ? " Si lo guardaste por error, podés borrarlo." : ""}
+          </p>
+        )}
+        {stored && (
+          <button type="button" onClick={removeDay} disabled={pending} className="self-start text-sm text-muted underline underline-offset-2">
+            Borrar la asistencia de este día
+          </button>
+        )}
         <div className="h-1 overflow-hidden rounded-full bg-surface">
           <div className="h-1 bg-ink transition-all duration-300" style={{ width: `${Math.round((marked / youths.length) * 100)}%` }} />
         </div>
