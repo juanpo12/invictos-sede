@@ -7,5 +7,5 @@ export const metadata = { title: "Agregar joven · INVICTOS" };
 export default async function NewYouthPage({ params }: { params: Promise<{ siteId: string }> }) {
   const { siteId } = await params;
   const { site } = await requireMembership(siteId);
-  return <YouthForm mode="create" action={createYouth.bind(null, site.id)} cancelHref={`/s/${site.id}/jovenes`} />;
+  return <YouthForm mode="create" draftKey={`youth-draft:${site.id}:new`} action={createYouth.bind(null, site.id)} cancelHref={`/s/${site.id}/jovenes`} />;
 }

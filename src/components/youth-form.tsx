@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import type { FormState } from "@/server/actions/auth";
 import { CameraIcon, XIcon } from "./icons";
 import { buttonStyles, cn, Field, inputStyles } from "./ui";
@@ -20,20 +20,86 @@ type Defaults = {
 
 const TITLES = ["Foto y nombre", "Cómo contactarlo", "Unos detalles más"];
 
+/** Text fields kept in the draft. The photo cannot be stored, so it is not. */
+const DRAFT_FIELDS = ["firstName", "lastName", "phone", "address", "guardianContact", "birthDate", "invitedByName", "firstNote"];
+const DRAFT_MAX_AGE_MS = 12 * 3600 * 1000;
+
+type Draft = { at: number; step: number; hasWhatsapp: boolean; values: Record<string, string> };
+
+function readDraft(key: string): Draft | null {
+  try {
+    const draft = JSON.parse(localStorage.getItem(key) ?? "null") as Draft | null;
+    return draft && Date.now() - draft.at < DRAFT_MAX_AGE_MS ? draft : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearDraft(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {}
+}
+
 export function YouthForm({
   action,
   cancelHref,
   defaults = {},
   mode,
+  draftKey,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   cancelHref: string;
   defaults?: Defaults;
   mode: "create" | "edit";
+  /** Where the half-filled form is kept, so nothing is lost if the phone reloads the app. */
+  draftKey: string;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [step, setStep] = useState(0);
   const [preview, setPreview] = useState<string | null>(defaults.photoUrl ?? null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const pendingRef = useRef(false);
+
+  // Brings back what was typed if the app was reloaded or closed mid-form.
+  useEffect(() => {
+    const draft = readDraft(draftKey);
+    const form = formRef.current;
+    if (!draft || !form) return;
+    for (const name of DRAFT_FIELDS) {
+      const el = form.elements.namedItem(name);
+      if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && draft.values[name] !== undefined) el.value = draft.values[name];
+    }
+    const whatsapp = form.elements.namedItem("hasWhatsapp");
+    if (whatsapp instanceof HTMLInputElement) whatsapp.checked = draft.hasWhatsapp;
+    setStep(Math.min(Math.max(draft.step, 0), 2));
+  }, [draftKey]);
+
+  // Saved successfully (the action redirects while still pending): drop the draft.
+  useEffect(() => {
+    pendingRef.current = pending;
+  }, [pending]);
+  useEffect(() => () => void (pendingRef.current && clearDraft(draftKey)), [draftKey]);
+
+  function saveDraft(atStep = step) {
+    const form = formRef.current;
+    if (!form) return;
+    const data = new FormData(form);
+    const values: Record<string, string> = {};
+    for (const name of DRAFT_FIELDS) {
+      const v = data.get(name);
+      if (typeof v === "string") values[name] = v;
+    }
+    const draft: Draft = { at: Date.now(), step: atStep, hasWhatsapp: data.get("hasWhatsapp") === "on", values };
+    try {
+      localStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {}
+  }
+
+  function goTo(nextStep: number) {
+    setStep(nextStep);
+    saveDraft(nextStep);
+  }
 
   function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -48,13 +114,13 @@ export function YouthForm({
       invalid.reportValidity();
       return;
     }
-    setStep((s) => s + 1);
+    goTo(step + 1);
   }
 
   return (
-    <form action={formAction} className="mx-auto flex min-h-[calc(100dvh-7rem)] max-w-lg flex-col px-5 pt-12 lg:min-h-0 lg:pt-10">
+    <form ref={formRef} action={formAction} onChange={() => saveDraft()} className="mx-auto flex min-h-[calc(100dvh-7rem)] max-w-lg flex-col px-5 pt-12 lg:min-h-0 lg:pt-10">
       <div className="flex items-center justify-between">
-        <Link href={cancelHref} aria-label="Cerrar" className="-ml-2.5 flex h-11 w-11 items-center justify-center">
+        <Link href={cancelHref} aria-label="Cerrar" onClick={() => clearDraft(draftKey)} className="-ml-2.5 flex h-11 w-11 items-center justify-center">
           <XIcon size={22} />
         </Link>
         <span className="text-sm text-muted">Paso {step + 1} de 3</span>
@@ -88,21 +154,21 @@ export function YouthForm({
         <Field label="Nombre">
           <input name="firstName" required defaultValue={defaults.firstName} placeholder="Ej.: Martina" className={inputStyles} />
         </Field>
-        <Field label="Apellido">
-          <input name="lastName" required defaultValue={defaults.lastName} placeholder="Ej.: Herrera" className={inputStyles} />
+        <Field label="Apellido (opcional)">
+          <input name="lastName" defaultValue={defaults.lastName} placeholder="Ej.: Herrera" className={inputStyles} />
         </Field>
       </section>
 
       <section data-step="1" className={cn("flex flex-col gap-5 pt-6", step !== 1 && "hidden")}>
         <p className="text-[15px] leading-relaxed text-muted">Para poder llamarlo o escribirle si falta.</p>
-        <Field label="Teléfono">
+        <Field label="Teléfono (opcional)">
           <input name="phone" type="tel" inputMode="tel" defaultValue={defaults.phone ?? ""} placeholder="11 2345-6789" className={inputStyles} />
         </Field>
         <label className="flex min-h-12 items-center justify-between text-[15px]">
           Tiene WhatsApp en este número
           <input type="checkbox" name="hasWhatsapp" defaultChecked={defaults.hasWhatsapp ?? true} className="h-[22px] w-[22px] accent-[#0A0A0A]" />
         </label>
-        <Field label="Dirección">
+        <Field label="Dirección (opcional)">
           <input name="address" defaultValue={defaults.address ?? ""} placeholder="Calle, número y barrio" className={inputStyles} />
         </Field>
         <Field label="Contacto de un adulto (opcional)">
@@ -111,7 +177,7 @@ export function YouthForm({
       </section>
 
       <section data-step="2" className={cn("flex flex-col gap-5 pt-6", step !== 2 && "hidden")}>
-        <Field label="Fecha de nacimiento">
+        <Field label="Fecha de nacimiento (opcional)">
           <input name="birthDate" type="date" defaultValue={defaults.birthDate ?? ""} className={inputStyles} />
         </Field>
         <Field label="¿Quién lo invitó? (opcional)">
@@ -137,7 +203,7 @@ export function YouthForm({
 
       <div className="sticky bottom-[84px] mt-auto flex gap-2.5 bg-bg pt-6 pb-4 lg:bottom-0">
         {step > 0 && (
-          <button type="button" onClick={() => setStep((s) => s - 1)} className={cn(buttonStyles.secondary, "px-5")}>
+          <button type="button" onClick={() => goTo(step - 1)} className={cn(buttonStyles.secondary, "px-5")}>
             Atrás
           </button>
         )}

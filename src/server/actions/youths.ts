@@ -19,7 +19,7 @@ const optional = z
 
 const youthSchema = z.object({
   firstName: z.string().trim().min(1, "Falta el nombre."),
-  lastName: z.string().trim().min(1, "Falta el apellido."),
+  lastName: z.string().trim().default(""),
   phone: optional,
   hasWhatsapp: z.string().optional().transform((v) => v === "on"),
   address: optional,

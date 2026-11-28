@@ -17,6 +17,7 @@ export default async function EditYouthPage({ params }: { params: Promise<{ site
   return (
     <YouthForm
       mode="edit"
+      draftKey={`youth-draft:${site.id}:${youth.id}`}
       action={updateYouth.bind(null, site.id, youth.id)}
       cancelHref={`/s/${site.id}/jovenes/${youth.id}`}
       defaults={{ ...youth, photoUrl: youth.photoPath ? photos[youth.photoPath] : null }}
